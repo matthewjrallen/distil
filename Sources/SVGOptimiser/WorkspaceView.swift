@@ -317,7 +317,10 @@ struct WorkspaceView: View {
             Button { model.addFiles() } label: { Label("Add Files", systemImage: "plus") }.help("Import SVG files or folders")
         }
         ToolbarItemGroup(placement: .automatic) {
-            Picker("Workspace view", selection: Binding(get: { model.layout }, set: model.setLayout)) {
+            Picker("Workspace view", selection: Binding(
+                get: { model.layout },
+                set: { model.setLayout($0) }
+            )) {
                 ForEach(Layout.allCases) { layout in
                     Label(layout.rawValue, systemImage: layout.symbol).tag(layout)
                 }
