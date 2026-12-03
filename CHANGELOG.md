@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1
+
+- Fixed a Swift compiler crash when building the workspace view picker with Xcode 26.6.
+- Fixed Sparkle framework embedding in Xcode builds so GitHub Actions can package the Universal app.
+
 ## 0.2.0
 
 - Renamed the app to Distil.
