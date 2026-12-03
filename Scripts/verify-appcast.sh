@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 tools="${SPARKLE_TOOLS:-$PWD/build/sparkle-tools/bin}"
-app="${1:-$PWD/dist/SVG Optimiser.app}"
+app="${1:-$PWD/dist/Distil.app}"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 umask 077
@@ -21,7 +21,7 @@ export SPARKLE_PRIVATE_KEY
 public_key="$(sed -n '2p' "$tmp/signing")"
 export SPARKLE_TOOLS="$tools"
 rm "$tmp/signing"
-stage="$tmp/SVG Optimiser.app"
+stage="$tmp/Distil.app"
 ditto "$app" "$stage"
 plist="$stage/Contents/Info.plist"
 for key in SUFeedURL SUPublicEDKey SUVerifyUpdateBeforeExtraction SURequireSignedFeed; do

@@ -1,4 +1,4 @@
-# SVG Optimiser implementation plan
+# Distil implementation plan
 
 1. Pin SVGO and Sparkle. Test the official browser entry in JavaScriptCore before adopting it. Set up macOS 15 targets and shared model tests.
 2. Implement import, Quick Workspace, bounded background processing, Grid, List and Detail, and restricted previews.

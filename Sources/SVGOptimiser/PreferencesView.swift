@@ -202,8 +202,9 @@ struct PreferencesView: View {
             guard data.count <= 10_000_000 else { throw SVGError.message("The preset file is too large.") }
             let decoder = JSONDecoder()
             if let library = try? decoder.decode(PresetLibrary.self, from: data) {
-                try library.validate()
-                for preset in library.presets { preferences.customPresets.append(.init(name: preset.name, configuration: preset.configuration)) }
+                for preset in try library.upgradedPresets() {
+                    preferences.customPresets.append(.init(name: preset.name, configuration: preset.configuration))
+                }
             } else {
                 let configuration = try SVGOJSON.decode(data)
                 preferences.customPresets.append(.init(name: url.deletingPathExtension().lastPathComponent, configuration: configuration))
@@ -214,7 +215,7 @@ struct PreferencesView: View {
     private func exportPresets(_ presets: [Preset]) {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.json]
-        panel.nameFieldStringValue = presets.count == 1 ? presets[0].name + ".json" : "SVG Optimiser Presets.json"
+        panel.nameFieldStringValue = presets.count == 1 ? presets[0].name + ".json" : "Distil Presets.json"
         let accessory = NSButton(checkboxWithTitle: "Export SVGO configuration JSON", target: nil, action: nil)
         panel.accessoryView = presets.count == 1 ? accessory : nil
         guard panel.runModal() == .OK, let url = panel.url else { return }

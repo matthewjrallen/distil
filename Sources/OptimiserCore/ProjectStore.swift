@@ -21,6 +21,7 @@ public actor ProjectStore {
 
     public nonisolated static func applicationDirectory() -> URL {
         let support = URL.applicationSupportDirectory
+        // Distil uses the same project and session directory across the rename.
         return support.appending(path: "SVG Optimiser", directoryHint: .isDirectory)
     }
 

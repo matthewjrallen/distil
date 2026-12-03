@@ -21,7 +21,7 @@ jobs:
       - name: Verify bundled SVG engine
         run: Scripts/verify-engine.sh
       - name: Test Xcode targets
-        run: xcodebuild -project SVGOptimiser.xcodeproj -scheme 'SVG Optimiser' -destination 'platform=macOS' ONLY_ACTIVE_ARCH=YES test
+        run: xcodebuild -project Distil.xcodeproj -scheme 'Distil' -destination 'platform=macOS' ONLY_ACTIVE_ARCH=YES test
       - name: Test workspace workflows
         run: swift test --filter WorkspaceWorkflowTests
       - name: Assemble Universal app and install disk

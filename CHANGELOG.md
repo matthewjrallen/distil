@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.0
+
+- Renamed the app to Distil.
+- Added SVGO’s Remove Style Elements option under Styling and enabled it in built-in and existing custom presets. Disable it for SVGs that rely on embedded stylesheets.
+
 ## 0.1.0
 
 - Native macOS Quick Workspace with SVG and folder imports, Grid, List and Detail.

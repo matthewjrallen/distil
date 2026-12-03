@@ -1,18 +1,18 @@
-# SVG Optimiser
+# Distil
 
-SVG Optimiser is a native SwiftUI app for compressing, editing and organising SVGs on macOS 15 or later. It bundles SVGO 4.1.0 and runs optimisation locally in JavaScriptCore. Install the Universal app on Apple Silicon or Intel Macs. The app uses Liquid Glass on macOS 26 and material styling on macOS 15.
+Distil is a native SwiftUI app for compressing, editing and organising SVGs on macOS 15 or later. It bundles SVGO 4.1.0 and runs optimisation locally in JavaScriptCore. Install the Universal app on Apple Silicon or Intel Macs. The app uses Liquid Glass on macOS 26 and material styling on macOS 15.
 
 ## Install
 
 1. Download the DMG and SHA-256 sums from [GitHub Releases](https://github.com/matthewjrallen/distil/releases).
-2. Open the DMG and drag **SVG Optimiser** into **Applications**.
+2. Open the DMG and drag **Distil** into **Applications**.
 3. Open the app from Applications. Node.js, npm, Homebrew and the SVGO CLI are only relevant to development. The installed app needs none of them.
 
 The personal build is ad hoc signed. Gatekeeper may reject a downloaded copy of a personal build. Use a Developer ID–signed, notarised release for public distribution. See [Release instructions](Docs/Release.md).
 
 ## Quick Workspace
 
-Drop SVGs or folders into the window, choose **Add Files**, or use **Paste SVG** to import markup. The Balanced preset runs automatically by default. Use the inspector to change workspace defaults with an empty selection, or select assets to edit individual settings or apply a complete preset. The properties and rename sheets show a preview before applying bulk changes.
+Drop SVGs or folders into the window, choose **Add Files**, or use **Paste SVG** to import markup. The Balanced preset runs automatically by default. Use the inspector to change workspace defaults with an empty selection, or select assets to edit individual settings or apply a complete preset. The properties and rename sheets show a preview before applying bulk changes. Presets enable **Remove Style Elements** by default. Turn it off in the inspector’s **Styling** section if the image relies on embedded CSS.
 
 Use Grid or List to review the collection. Double-click an asset to open original, edited and optimised previews, a comparison, an editable SVG source and a line diff. Export a version to an individual file, a folder or a ZIP. The export sheet previews filenames and exposes conflict handling. You can also save alongside the source or explicitly replace it with a backup.
 
@@ -22,14 +22,14 @@ Quick Workspace data lives in memory unless **Restore the Quick Workspace** is e
 
 Use **New Project** for an empty collection or **Save as Project** to retain a Quick Workspace. The sidebar opens, duplicates, renames and exports projects. Asset context menus let you copy or move files between collections. Projects autosave their imported bytes, edits, optimised output, settings and engine version.
 
-Use **Export Project Package** for portable backups, or copy the packages from **Settings › Projects › Reveal Project Storage**. Managed packages live in `~/Library/Application Support/SVG Optimiser/Projects`. Each `.svgproject` includes the SVG versions and a versioned manifest. Portable exports omit machine-specific source and destination paths. SVGs can still contain external references. The preview reports recognised references and renders without fetching resources. Back up or transfer referenced resources separately when applicable.
+Use **Export Project Package** for portable backups, or copy the packages from **Settings › Projects › Reveal Project Storage**. Managed packages live in `~/Library/Application Support/SVG Optimiser/Projects`. Distil uses the same storage location as version 0.1.0. Each `.svgproject` includes the SVG versions and a versioned manifest. Portable exports omit machine-specific source and destination paths. SVGs can still contain external references. The preview reports recognised references and renders without fetching resources. Back up or transfer referenced resources separately when applicable.
 
 ## Build from source
 
-Use Xcode 26 or later with the macOS 26 SDK or newer. Open `SVGOptimiser.xcodeproj`, pick the **SVG Optimiser** scheme and choose **Run**. Xcode resolves the pinned Sparkle package. The pinned SVGO bundle is checked in so an app build can use it without Node.js.
+Use Xcode 26 or later with the macOS 26 SDK or newer. Open `Distil.xcodeproj`, pick the **Distil** scheme and choose **Run**. Xcode resolves the pinned Sparkle package. The pinned SVGO bundle is checked in so an app build can use it without Node.js.
 
 ```sh
-xcodebuild -project SVGOptimiser.xcodeproj -scheme 'SVG Optimiser' -destination 'platform=macOS' test
+xcodebuild -project Distil.xcodeproj -scheme 'Distil' -destination 'platform=macOS' test
 Scripts/build.sh
 Scripts/package.sh
 ```

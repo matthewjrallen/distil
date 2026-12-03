@@ -82,8 +82,20 @@ final class Preferences {
         recent = (storage.stringArray(forKey: "recent") ?? []).compactMap(UUID.init(uuidString:))
         defaultPreset = load(Preset.self, key: "defaultPreset") ?? .balanced
         projectPreset = load(Preset.self, key: "projectPreset") ?? .balanced
-        if let library = load(PresetLibrary.self, key: "presets"), (try? library.validate()) != nil {
-            customPresets = library.presets.filter { preset in !Preset.builtIn.contains(where: { $0.id == preset.id }) }
+        if let library = load(PresetLibrary.self, key: "presets"), let presets = try? library.upgradedPresets() {
+            customPresets = presets.filter { preset in !Preset.builtIn.contains(where: { $0.id == preset.id }) }
+            if library.version < PresetLibrary.currentVersion {
+                store(PresetLibrary(presets: customPresets), key: "presets")
+            }
+        }
+        if !storage.bool(forKey: "styleElementRemovalPresetDefaultsMigrated") {
+            defaultPreset = defaultPreset.enablingStyleElementRemoval()
+            projectPreset = projectPreset.enablingStyleElementRemoval()
+            lastQuickConfiguration = lastQuickConfiguration?.enablingStyleElementRemoval()
+            store(defaultPreset, key: "defaultPreset")
+            store(projectPreset, key: "projectPreset")
+            if let lastQuickConfiguration { store(lastQuickConfiguration, key: "lastQuickConfiguration") }
+            storage.set(true, forKey: "styleElementRemovalPresetDefaultsMigrated")
         }
     }
 

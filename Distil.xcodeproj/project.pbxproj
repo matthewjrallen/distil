@@ -213,9 +213,9 @@
 			lastKnownFileType = text;
 			sourceTree = "<group>";
 		};
-		5FA19B1EF6A62CE2D48E81F9 = {
+		C22FB9DD0B2BF7B8B30AFB9B = {
 			isa = PBXFileReference;
-			path = "SVG Optimiser.app";
+			path = Distil.app;
 			lastKnownFileType = wrapper.application;
 			sourceTree = BUILT_PRODUCTS_DIR;
 		};
@@ -228,13 +228,13 @@
 		5151B46607EBC8890D8DFCC2 = {
 			isa = PBXGroup;
 			children = (
-				5FA19B1EF6A62CE2D48E81F9,
+				C22FB9DD0B2BF7B8B30AFB9B,
 				0EDB39E8513D9EDB2A2ACC2D,
 			);
 			sourceTree = "<group>";
 			name = Products;
 		};
-		6DE23E64206FCF3CBA8236B8 = {
+		9ED6F1CECEBB48EA7B1CB359 = {
 			isa = PBXGroup;
 			children = (
 				EA0248CABBE7949D7EB25B18,
@@ -245,7 +245,7 @@
 				5151B46607EBC8890D8DFCC2,
 			);
 			sourceTree = "<group>";
-			name = "SVG Optimiser";
+			name = Distil;
 		};
 		CF21FADD42EAB8F8303A3895 = {
 			isa = XCLocalSwiftPackageReference;
@@ -299,8 +299,8 @@
 		EF00B4C26D3BA245CBAB3F00 = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				PRODUCT_NAME = "SVG Optimiser";
-				EXECUTABLE_NAME = SVGOptimiser;
+				PRODUCT_NAME = Distil;
+				EXECUTABLE_NAME = Distil;
 				PRODUCT_BUNDLE_IDENTIFIER = local.svgoptimiser;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = "Configuration/Info.plist";
@@ -312,16 +312,16 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				CURRENT_PROJECT_VERSION = 1;
-				MARKETING_VERSION = 0.1.0;
+				CURRENT_PROJECT_VERSION = 2;
+				MARKETING_VERSION = 0.2.0;
 			};
 			name = Debug;
 		};
 		49B4940C5F901788C278DD41 = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				PRODUCT_NAME = "SVG Optimiser";
-				EXECUTABLE_NAME = SVGOptimiser;
+				PRODUCT_NAME = Distil;
+				EXECUTABLE_NAME = Distil;
 				PRODUCT_BUNDLE_IDENTIFIER = local.svgoptimiser;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = "Configuration/Info.plist";
@@ -333,8 +333,8 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				CURRENT_PROJECT_VERSION = 1;
-				MARKETING_VERSION = 0.1.0;
+				CURRENT_PROJECT_VERSION = 2;
+				MARKETING_VERSION = 0.2.0;
 			};
 			name = Release;
 		};
@@ -406,9 +406,9 @@
 		};
 		7D1043473D55BFA90E8530D3 = {
 			isa = PBXNativeTarget;
-			name = "SVG Optimiser";
-			productName = "SVG Optimiser";
-			productReference = 5FA19B1EF6A62CE2D48E81F9;
+			name = Distil;
+			productName = Distil;
+			productReference = C22FB9DD0B2BF7B8B30AFB9B;
 			productType = "com.apple.product-type.application";
 			buildConfigurationList = D7338D5DE2B167B85CC9C27B;
 			buildPhases = (
@@ -532,7 +532,7 @@
 		};
 		98F54143AB4E86B28C3AFEE0 = {
 			isa = PBXProject;
-			mainGroup = 6DE23E64206FCF3CBA8236B8;
+			mainGroup = 9ED6F1CECEBB48EA7B1CB359;
 			productRefGroup = 5151B46607EBC8890D8DFCC2;
 			compatibilityVersion = "Xcode 15.0";
 			developmentRegion = en;

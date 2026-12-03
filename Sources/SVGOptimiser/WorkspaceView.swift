@@ -33,7 +33,7 @@ struct WorkspaceView: View {
             content
         }
         .navigationSplitViewStyle(.balanced)
-        .navigationTitle("SVG Optimiser")
+        .navigationTitle("Distil")
         .inspector(isPresented: Binding(get: { model.preferences.inspector }, set: { model.preferences.inspector = $0 })) {
             OptimisationInspector(model: model).inspectorColumnWidth(min: 245, ideal: 277, max: 350)
         }

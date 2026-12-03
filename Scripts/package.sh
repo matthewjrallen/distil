@@ -2,17 +2,17 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 output="${OUTPUT_DIR:-$PWD/dist}"
-app="$output/SVG Optimiser.app"
+app="$output/Distil.app"
 plist="$app/Contents/Info.plist"
 version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")"
-name="SVG-Optimiser-$version"
+name="Distil-$version"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 mkdir "$tmp/Install"
 codesign --verify --deep --strict "$app"
-ditto "$app" "$tmp/Install/SVG Optimiser.app"
+ditto "$app" "$tmp/Install/Distil.app"
 ln -s /Applications "$tmp/Install/Applications"
-hdiutil create -quiet -format UDZO -fs HFS+ -volname "SVG Optimiser" -srcfolder "$tmp/Install" "$tmp/$name.dmg"
+hdiutil create -quiet -format UDZO -fs HFS+ -volname "Distil" -srcfolder "$tmp/Install" "$tmp/$name.dmg"
 if [ -n "${DEVELOPER_ID:-}" ]; then
     codesign --force --timestamp --sign "$DEVELOPER_ID" "$tmp/$name.dmg"
 fi

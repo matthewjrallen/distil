@@ -5,9 +5,9 @@ root="$PWD"
 output="${OUTPUT_DIR:-$root/dist}"
 mkdir -p "$output"
 output="$(cd "$output" && pwd)"
-app="$output/SVG Optimiser.app"
-version="${APP_VERSION:-0.1.0}"
-build="${APP_BUILD:-1}"
+app="$output/Distil.app"
+version="${APP_VERSION:-0.2.0}"
+build="${APP_BUILD:-2}"
 identifier="${APP_IDENTIFIER:-local.svgoptimiser}"
 identity="${DEVELOPER_ID:--}"
 source_repo="${PROJECT_REPOSITORY_URL:-$(git remote get-url origin 2>/dev/null || true)}"
@@ -15,15 +15,15 @@ source_repo="${source_repo%.git}"
 sdk="${SDK_PATH:-}"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-stage="$tmp/SVG Optimiser.app"
+stage="$tmp/Distil.app"
 mkdir -p "$stage/Contents/"{MacOS,Resources,Frameworks}
 
 if xcodebuild -version >/dev/null 2>&1 && [ "${USE_SWIFTPM:-0}" != 1 ]; then
-    xcodebuild -project SVGOptimiser.xcodeproj -scheme 'SVG Optimiser' -configuration Release \
+    xcodebuild -project Distil.xcodeproj -scheme 'Distil' -configuration Release \
         -destination 'generic/platform=macOS' -derivedDataPath "$root/build/Xcode" \
         ARCHS='arm64 x86_64' ONLY_ACTIVE_ARCH=NO CODE_SIGNING_ALLOWED=NO \
         PRODUCT_BUNDLE_IDENTIFIER="$identifier" MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="$build" build
-    ditto "$root/build/Xcode/Build/Products/Release/SVG Optimiser.app" "$stage"
+    ditto "$root/build/Xcode/Build/Products/Release/Distil.app" "$stage"
 else
     # Prefer the installed macOS 26 SDK for Command Line Tools builds.
     if [ -z "$sdk" ]; then
@@ -44,7 +44,7 @@ else
             ditto "$directory/SVGOptimiser_OptimiserCore.bundle" "$stage/Contents/Resources/SVGOptimiser_OptimiserCore.bundle"
             ditto "$directory/Sparkle.framework" "$stage/Contents/Frameworks/Sparkle.framework"
         else
-            lipo -create "$arm" "$directory/SVGOptimiser" -output "$stage/Contents/MacOS/SVGOptimiser"
+            lipo -create "$arm" "$directory/SVGOptimiser" -output "$stage/Contents/MacOS/Distil"
         fi
     done
     cp Configuration/Info.plist "$stage/Contents/Info.plist"
@@ -89,7 +89,7 @@ done
 sign "$framework"
 sign "$stage"
 for arch in arm64 x86_64; do
-    lipo "$stage/Contents/MacOS/SVGOptimiser" -verify_arch "$arch"
+    lipo "$stage/Contents/MacOS/Distil" -verify_arch "$arch"
     lipo "$framework/Sparkle" -verify_arch "$arch"
 done
 codesign --verify --deep --strict "$stage"

@@ -14,6 +14,7 @@ const settings = [
   {plugins: ['removeComments', 'removeDimensions', 'convertPathData'], floatPrecision: 2, multipass: true},
   {plugins: [{name: 'prefixIds', params: {prefix: 'fixture'}}], js2svg: {pretty: true, indent: '\t', finalNewline: true}},
   {plugins: [{name: 'cleanupIds', params: {preserve: ['title', 'description']}}]},
+  {plugins: ['removeStyleElement'], multipass: true},
 ];
 const jsc = process.argv[2];
 for (const source of fixtures) {

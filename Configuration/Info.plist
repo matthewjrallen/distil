@@ -3,17 +3,17 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleDevelopmentRegion</key><string>en</string>
-    <key>CFBundleDisplayName</key><string>SVG Optimiser</string>
-    <key>CFBundleExecutable</key><string>SVGOptimiser</string>
+    <key>CFBundleDisplayName</key><string>Distil</string>
+    <key>CFBundleExecutable</key><string>Distil</string>
     <key>CFBundleIdentifier</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
-    <key>CFBundleName</key><string>SVG Optimiser</string>
+    <key>CFBundleName</key><string>Distil</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>$(MARKETING_VERSION)</string>
     <key>CFBundleVersion</key><string>$(CURRENT_PROJECT_VERSION)</string>
     <key>LSMinimumSystemVersion</key><string>15.0</string>
     <key>NSHighResolutionCapable</key><true/>
-    <key>NSHumanReadableCopyright</key><string>SVG Optimiser and contributors</string>
+    <key>NSHumanReadableCopyright</key><string>Distil and contributors</string>
     <key>CFBundleDocumentTypes</key>
     <array>
         <dict>
@@ -23,7 +23,7 @@
             <key>LSItemContentTypes</key><array><string>public.svg-image</string></array>
         </dict>
         <dict>
-            <key>CFBundleTypeName</key><string>SVG Optimiser Project</string>
+            <key>CFBundleTypeName</key><string>Distil Project</string>
             <key>CFBundleTypeRole</key><string>Editor</string>
             <key>LSHandlerRank</key><string>Owner</string>
             <key>LSTypeIsPackage</key><true/>
@@ -34,7 +34,7 @@
     <array>
         <dict>
             <key>UTTypeIdentifier</key><string>org.svgoptimiser.project</string>
-            <key>UTTypeDescription</key><string>SVG Optimiser Project</string>
+            <key>UTTypeDescription</key><string>Distil Project</string>
             <key>UTTypeConformsTo</key><array><string>com.apple.package</string><string>public.content</string></array>
             <key>UTTypeTagSpecification</key>
             <dict><key>public.filename-extension</key><array><string>svgproject</string></array></dict>

@@ -58,7 +58,7 @@ struct SVGOptimiserApp: App {
     @StateObject private var updates = Updates()
 
     var body: some Scene {
-        Window("SVG Optimiser", id: "workspace") {
+        Window("Distil", id: "workspace") {
             WorkspaceView(model: delegate.workspace)
         }
         .defaultSize(width: 1210, height: 760)
@@ -79,9 +79,9 @@ struct WorkspaceCommands: Commands {
 
     var body: some Commands {
         CommandGroup(replacing: .appInfo) {
-            Button("About SVG Optimiser") {
+            Button("About Distil") {
                 NSApp.orderFrontStandardAboutPanel(options: [
-                    .applicationName: "SVG Optimiser",
+                    .applicationName: "Distil",
                     .credits: NSAttributedString(string: "SVGO \(SVGOEngine.version)\nNative SVG optimisation and asset management")
                 ])
             }
@@ -151,9 +151,9 @@ struct WorkspaceCommands: Commands {
             Button(model.preferences.inspector ? "Hide Inspector" : "Show Inspector") { model.preferences.inspector.toggle() }
         }
         CommandGroup(replacing: .help) {
-            Button("SVG Optimiser Help") {
+            Button("Distil Help") {
                 let alert = NSAlert()
-                alert.messageText = "SVG Optimiser"
+                alert.messageText = "Distil"
                 alert.informativeText = "Drop SVGs into Quick Workspace to optimise and export them. Select files to change their settings in the inspector. Save as Project stores their original, edited and optimised versions."
                 alert.runModal()
             }

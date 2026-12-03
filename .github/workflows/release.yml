@@ -42,7 +42,7 @@ jobs:
       - name: Verify engine and test application
         run: |
           Scripts/verify-engine.sh
-          xcodebuild -project SVGOptimiser.xcodeproj -scheme 'SVG Optimiser' -destination 'platform=macOS' ONLY_ACTIVE_ARCH=YES test
+          xcodebuild -project Distil.xcodeproj -scheme 'Distil' -destination 'platform=macOS' ONLY_ACTIVE_ARCH=YES test
           swift test --filter WorkspaceWorkflowTests
       - name: Configure Developer ID and notarisation
         env:
@@ -79,7 +79,7 @@ jobs:
           set -euo pipefail
           [[ -n "$SPARKLE_PRIVATE_KEY" ]]
           Scripts/fetch-sparkle-tools.sh
-          name="SVG-Optimiser-$APP_VERSION"
+          name="Distil-$APP_VERSION"
           # Use a version-specific note derived from the changelog.
           awk -v version="$APP_VERSION" '
             /^## / && keep { exit }
@@ -121,8 +121,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          name="SVG-Optimiser-$APP_VERSION"
-          gh release create "$GITHUB_REF_NAME" --verify-tag --draft --title "SVG Optimiser $APP_VERSION" --notes-file "dist/$name.md"
+          name="Distil-$APP_VERSION"
+          gh release create "$GITHUB_REF_NAME" --verify-tag --draft --title "Distil $APP_VERSION" --notes-file "dist/$name.md"
           gh release upload "$GITHUB_REF_NAME" "dist/$name.dmg" "dist/$name.zip" "dist/$name-SHA256SUMS.txt"
           gh release edit "$GITHUB_REF_NAME" --draft=false --latest
           download="$(mktemp -d)"

@@ -41,6 +41,11 @@ public struct Plugin: Identifiable, Sendable {
         self.advanced = advanced
     }
 
+    public static let removeStyleElement = Plugin(
+        "removeStyleElement", "Remove Style Elements", "Styling",
+        "Removes embedded <style> elements. Artwork that relies on their CSS may look different."
+    )
+
     // Explicit ordering gives each plugin one execution per pass and keeps reference
     // cleanup after shape and style changes.
     public static let catalog: [Plugin] = [
@@ -58,6 +63,7 @@ public struct Plugin: Identifiable, Sendable {
         .init("inlineStyles", "Inline CSS rules", "Styling", "Can affect CSS cascade and external styling.", advanced: true),
         .init("minifyStyles", "Minify CSS", "Styling", "Compacts embedded CSS."),
         .init("convertStyleToAttrs", "Convert styles to attributes", "Styling", "Can change precedence relative to stylesheet rules.", advanced: true),
+        .removeStyleElement,
         .init("convertColors", "Optimise colours", "Styling", "Uses shorter equivalent colour values."),
         .init("convertOneStopGradients", "Simplify single-stop gradients", "Styling", "Replaces compatible single-stop gradients with colours.", advanced: true),
         .init("removeHiddenElems", "Remove hidden elements", "Geometry", "May remove elements used by animations or scripts.", advanced: true),
@@ -195,8 +201,16 @@ public struct Preset: Codable, Equatable, Identifiable, Sendable {
         self.configuration = configuration
     }
 
+    public func enablingStyleElementRemoval() -> Preset {
+        var preset = self
+        let id = Plugin.removeStyleElement.id
+        if preset.configuration.plugins[id] == nil { preset.configuration.plugins[id] = [:] }
+        return preset
+    }
+
     public static let builtIn: [Preset] = {
-        let cleanup = ["removeXMLProcInst", "removeComments", "removeMetadata", "removeEditorsNSData"]
+        let cleanup = ["removeXMLProcInst", "removeComments", "removeMetadata", "removeEditorsNSData",
+                       Plugin.removeStyleElement.id]
         let balanced = cleanup + ["cleanupAttrs", "convertColors", "convertPathData", "convertTransform", "sortAttrs"]
         let variants: [(String, [String], Int, Bool)] = [
             ("Safe", cleanup, 5, false),
@@ -226,19 +240,25 @@ public struct Preset: Codable, Equatable, Identifiable, Sendable {
 }
 
 public struct PresetLibrary: Codable, Sendable {
+    public static let currentVersion = 2
     public let version: Int
     public var presets: [Preset]
 
     public init(presets: [Preset]) {
-        version = 1
+        version = Self.currentVersion
         self.presets = presets
     }
 
     public func validate() throws {
-        guard version == 1, presets.count <= 10_000,
+        guard (1...Self.currentVersion).contains(version), presets.count <= 10_000,
               Set(presets.map(\.id)).count == presets.count,
               presets.allSatisfy({ !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty })
         else { throw SVGError.message("Unsupported or invalid preset library.") }
         for preset in presets { try preset.configuration.validate() }
+    }
+
+    public func upgradedPresets() throws -> [Preset] {
+        try validate()
+        return version == 1 ? presets.map { $0.enablingStyleElementRemoval() } : presets
     }
 }

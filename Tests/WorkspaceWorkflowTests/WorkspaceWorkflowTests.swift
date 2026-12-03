@@ -7,6 +7,44 @@ import Testing
 struct WorkspaceWorkflowTests {
     private static let artwork = Data(#"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="12"><!-- example --><path d="M.1234 0H12V7Z"/></svg>"#.utf8)
 
+    @Test func migratesLegacyPresetsAndPersistsStyleRemovalOptOut() throws {
+        struct LegacyLibrary: Encodable {
+            let version = 1
+            let presets: [Preset]
+        }
+
+        let name = "DistilTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let plugin = Plugin.removeStyleElement.id
+        var configuration = Optimisation()
+        configuration.precision = 6
+        configuration.plugins["removeComments"] = [:]
+        let custom = Preset(name: "Brand", configuration: configuration)
+        let data = try JSONEncoder().encode(custom)
+        defaults.set(try JSONEncoder().encode(LegacyLibrary(presets: [custom])), forKey: "presets")
+        for key in ["defaultPreset", "projectPreset", "lastQuickConfiguration"] {
+            defaults.set(data, forKey: key)
+        }
+
+        let prefs = Preferences(storage: defaults)
+        let migrated = try #require(prefs.customPresets.first)
+        #expect(migrated.id == custom.id)
+        #expect(migrated.name == custom.name)
+        #expect(migrated.configuration.precision == 6)
+        #expect(migrated.configuration.plugins["removeComments"] != nil)
+        #expect(migrated.configuration.plugins[plugin] != nil)
+        #expect(prefs.defaultPreset.configuration.plugins[plugin] != nil)
+        #expect(prefs.projectPreset.configuration.plugins[plugin] != nil)
+        #expect(prefs.lastQuickConfiguration?.configuration.plugins[plugin] != nil)
+
+        prefs.customPresets[0].configuration.plugins[plugin] = nil
+        prefs.defaultPreset.configuration.plugins[plugin] = nil
+        let reloaded = Preferences(storage: defaults)
+        #expect(reloaded.customPresets[0].configuration.plugins[plugin] == nil)
+        #expect(reloaded.defaultPreset.configuration.plugins[plugin] == nil)
+    }
+
     @Test func bulkSettingsLeaveOtherOverridesAndSupportUndo() throws {
         let preferences = Preferences(storage: nil)
         preferences.automatic = false

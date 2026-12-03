@@ -6,7 +6,7 @@ import json
 import re
 
 root = Path(__file__).resolve().parent.parent
-project_dir = root / "SVGOptimiser.xcodeproj"
+project_dir = root / "Distil.xcodeproj"
 objects = {}
 
 
@@ -90,10 +90,10 @@ tests_group, test_sources = source_group("Tests/OptimiserCoreTests")
 info = file("Configuration/Info.plist", "text.plist.xml")
 icon = file("Configuration/AppIcon.icns", "image.icns")
 sparkle_license = file("Configuration/Sparkle-LICENSE.txt", "text")
-app_product = file("SVG Optimiser.app", "wrapper.application", "BUILT_PRODUCTS_DIR")
+app_product = file("Distil.app", "wrapper.application", "BUILT_PRODUCTS_DIR")
 test_product = file("OptimiserCoreTests.xctest", "wrapper.cfbundle", "BUILT_PRODUCTS_DIR")
 products = group("Products", [app_product, test_product])
-main_group = group("SVG Optimiser", [app_group, tests_group, info, icon, sparkle_license, products])
+main_group = group("Distil", [app_group, tests_group, info, icon, sparkle_license, products])
 local = obj("local-package", "XCLocalSwiftPackageReference", relativePath=".")
 remote = obj("sparkle-package", "XCRemoteSwiftPackageReference", repositoryURL="https://github.com/sparkle-project/Sparkle",
              requirement={"kind": "exactVersion", "version": "2.10.1"})
@@ -102,11 +102,11 @@ test_core, link_test_core = package_product("test", local, "OptimiserCore")
 sparkle, link_sparkle = package_product("app", remote, "Sparkle")
 copy_sparkle = obj("embed-sparkle", "PBXBuildFile", productRef=sparkle,
                   settings={"ATTRIBUTES": ["CodeSignOnCopy", "RemoveHeadersOnCopy"]})
-app = obj("app", "PBXNativeTarget", name="SVG Optimiser", productName="SVG Optimiser",
+app = obj("app", "PBXNativeTarget", name="Distil", productName="Distil",
           productReference=app_product, productType="com.apple.product-type.application",
           buildConfigurationList=configurations("app", {
-              "PRODUCT_NAME": "SVG Optimiser",
-              "EXECUTABLE_NAME": "SVGOptimiser",
+              "PRODUCT_NAME": "Distil",
+              "EXECUTABLE_NAME": "Distil",
               "PRODUCT_BUNDLE_IDENTIFIER": "local.svgoptimiser",
               "GENERATE_INFOPLIST_FILE": "NO",
               "INFOPLIST_FILE": "Configuration/Info.plist",
@@ -115,8 +115,8 @@ app = obj("app", "PBXNativeTarget", name="SVG Optimiser", productName="SVG Optim
               "CODE_SIGN_IDENTITY": "-",
               "CODE_SIGN_STYLE": "Manual",
               "LD_RUNPATH_SEARCH_PATHS": ["$(inherited)", "@executable_path/../Frameworks"],
-              "CURRENT_PROJECT_VERSION": 1,
-              "MARKETING_VERSION": "0.1.0",
+              "CURRENT_PROJECT_VERSION": 2,
+              "MARKETING_VERSION": "0.2.0",
           }),
           buildPhases=[
               phase("app-sources", "PBXSourcesBuildPhase", app_sources),
@@ -152,12 +152,12 @@ schemes.mkdir(parents=True, exist_ok=True)
 
 
 def build_ref(target, name, product):
-    return f'<BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="{target}" BuildableName="{product}" BlueprintName="{name}" ReferencedContainer="container:SVGOptimiser.xcodeproj"></BuildableReference>'
+    return f'<BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="{target}" BuildableName="{product}" BlueprintName="{name}" ReferencedContainer="container:Distil.xcodeproj"></BuildableReference>'
 
 
-app_ref = build_ref(app, "SVG Optimiser", "SVG Optimiser.app")
+app_ref = build_ref(app, "Distil", "Distil.app")
 test_ref = build_ref(test, "OptimiserCoreTests", "OptimiserCoreTests.xctest")
-(schemes / "SVG Optimiser.xcscheme").write_text(f"""<?xml version="1.0" encoding="UTF-8"?>
+(schemes / "Distil.xcscheme").write_text(f"""<?xml version="1.0" encoding="UTF-8"?>
 <Scheme LastUpgradeVersion="2600" version="1.7">
   <BuildAction parallelizeBuildables="YES" buildImplicitDependencies="YES">
     <BuildActionEntries>
