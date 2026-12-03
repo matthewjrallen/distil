@@ -4,10 +4,10 @@
 
 Run `Scripts/build.sh && Scripts/package.sh` on macOS with Xcode 26 or newer. Outputs are under `dist/`. The build uses `local.svgoptimiser` and ad hoc signing by default. The app can be used on the build Mac. Gatekeeper can restrict a downloaded ad hoc build. Public distribution requires a separately signed and notarised build.
 
-### Signed GitHub prereleases
+### Signed personal updates
 
 1. Run `Scripts/build-prerelease.sh` to build the Universal DMG and ZIP in `dist/` with the pinned HTTPS feed and public key in `Configuration/PrereleaseUpdates.plist`. Sparkle verifies the feed and archive before installing updates. The app continues to use the `local.svgoptimiser` identifier and ad hoc signing by default.
-2. Publish the verified DMG, ZIP and checksums as a GitHub prerelease. Use a strictly increasing build number and add a matching changelog entry.
+2. Publish the verified DMG, ZIP and checksums on GitHub and identify the ad hoc signing in the release notes. Use a strictly increasing build number and add a matching changelog entry.
 3. Run `Scripts/fetch-sparkle-tools.sh` once, then run `Scripts/publish-prerelease-feed.sh vVERSION` with the published tag. Keep the locally built ZIP in `dist/`. The script checks that the public ZIP matches the local ZIP, verifies its embedded update settings, then signs the appcast with the `distil-prerelease` login Keychain key and pushes it to `gh-pages`. GitHub Pages serves the feed over HTTPS at [the prerelease appcast](https://matthewallen.me/distil/prerelease/appcast.xml). Wait for the Pages deployment before testing the public feed.
 
 The private prerelease key stays in Keychain. Keep a protected backup of this key so subsequent builds can continue updating over the same feed. Users on 0.2.1 or earlier install 0.2.2 or later from the DMG once to establish the trust key and feed.

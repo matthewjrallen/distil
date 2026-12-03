@@ -42,9 +42,13 @@ struct SourceEditor: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(binding: $text) }
 
     func makeNSView(context: Context) -> NSScrollView {
+        Self.makeScrollView(coordinator: context.coordinator)
+    }
+
+    static func makeScrollView(coordinator: Coordinator) -> NSScrollView {
         let scroll = NSTextView.scrollableTextView()
         guard let editor = scroll.documentView as? NSTextView else { return scroll }
-        editor.delegate = context.coordinator
+        editor.delegate = coordinator
         editor.isRichText = false
         editor.usesFindBar = true
         editor.isIncrementalSearchingEnabled = true
@@ -52,9 +56,14 @@ struct SourceEditor: NSViewRepresentable {
         editor.isAutomaticDashSubstitutionEnabled = false
         editor.isAutomaticTextReplacementEnabled = false
         editor.allowsUndo = true
+        // Initialise the layout manager used by the line number ruler before sizing the document.
+        _ = editor.layoutManager
         editor.isHorizontallyResizable = true
+        editor.minSize = .zero
+        editor.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        editor.autoresizingMask = []
         editor.textContainer?.widthTracksTextView = false
-        editor.textContainer?.containerSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        editor.textContainer?.containerSize = editor.maxSize
         editor.font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
         editor.textContainerInset = NSSize(width: 10, height: 10)
         scroll.hasHorizontalScroller = true

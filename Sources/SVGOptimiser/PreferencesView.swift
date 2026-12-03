@@ -227,7 +227,8 @@ struct PreferencesView: View {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
             let data = accessory.state == .on && presets.count == 1
-                ? try SVGOJSON.encode(presets[0].configuration) : try encoder.encode(PresetLibrary(presets: presets))
+                ? try SVGOJSON.encode(presets[0].configuration, includingPluginDependencies: true)
+                : try encoder.encode(PresetLibrary(presets: presets))
             try data.write(to: url, options: .atomic)
         } catch { model.report("Presets could not be exported", error) }
     }

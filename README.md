@@ -12,7 +12,7 @@ The personal build is ad hoc signed. Gatekeeper may reject a downloaded copy of 
 
 ## Quick Workspace
 
-Drop SVGs or folders into the window, choose **Add Files**, or use **Paste SVG** to import markup. The Balanced preset runs automatically by default. Use the inspector to change workspace defaults with an empty selection, or select assets to edit individual settings or apply a complete preset. The properties and rename sheets show a preview before applying bulk changes. Presets enable **Remove Style Elements** by default. Turn it off in the inspector’s **Styling** section if the image relies on embedded CSS.
+Drop SVGs or folders into the window, choose **Add Files**, or use **Paste SVG** to import markup. The Balanced preset runs automatically by default. Use the inspector to change workspace defaults with an empty selection, or select assets to edit individual settings or apply a complete preset. The properties and rename sheets show a preview before applying bulk changes. Presets enable **Remove Style Elements**, which applies matching static CSS rules before removing their stylesheet. Turn it off under **Styling** for artwork that depends on dynamic selectors, media queries or other stylesheet-only rules.
 
 Use Grid or List to review the collection. Double-click an asset to open original, edited and optimised previews, a comparison, an editable SVG source and a line diff. Export a version to an individual file, a folder or a ZIP. The export sheet previews filenames and exposes conflict handling. You can also save alongside the source or explicitly replace it with a backup.
 
@@ -38,6 +38,6 @@ The build and packaging scripts produce the Universal app, DMG, Sparkle ZIP and 
 
 ## Updates and support
 
-GitHub prereleases starting with 0.2.2 use [Sparkle](https://sparkle-project.org/documentation/) for signed updates. If you have 0.2.1 or earlier, install the newer DMG from GitHub once. After that, choose **Distil › Check for Updates…** or manage automatic checks in **Settings › Updates**. The app’s About panel shows the bundled SVGO version. See [Release instructions](Docs/Release.md) for the signed prerelease workflow.
+GitHub downloads starting with 0.2.2 use [Sparkle](https://sparkle-project.org/documentation/) for signed updates. If you have 0.2.1 or earlier, install the newer DMG from GitHub once. After that, choose **Distil › Check for Updates…** or manage automatic checks in **Settings › Updates**. The app’s About panel shows the bundled SVGO version. See [Release instructions](Docs/Release.md) for the signed update workflow.
 
 Report reproducible problems via [GitHub Issues](https://github.com/matthewjrallen/distil/issues). Include the app and macOS versions, the preset or configuration and a minimal SVG that you have permission to share. See [Security](SECURITY.md) for private reports and [Third-party notices](THIRD_PARTY_NOTICES.md) for bundled dependencies.

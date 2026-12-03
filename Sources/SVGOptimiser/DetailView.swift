@@ -34,7 +34,6 @@ struct AssetDetail: View {
         }
         .onChange(of: asset.id, initial: true) { resetDraft() }
         .onChange(of: asset.working) { resetDraft() }
-        .onChange(of: sourceVersion) { resetDraft() }
         .task(id: asset.id) {
             let data = asset.original
             let dimensions = await Task.detached { (try? SVGDocument.inspect(data).dimensions) ?? "—" }.value
@@ -189,7 +188,7 @@ struct AssetDetail: View {
                 }
             }.padding(12)
             Divider()
-            SourceEditor(text: $draft, editable: sourceVersion == .edited)
+            SourceEditor(text: sourceBinding, editable: sourceVersion == .edited)
                 .accessibilityLabel("\(sourceVersion.rawValue) SVG source")
         }
     }
@@ -224,7 +223,14 @@ struct AssetDetail: View {
         }
     }
 
-    private func resetDraft() { draft = asset.data(for: sourceVersion).flatMap { try? SVGDocument.text($0) } ?? "" }
+    private var sourceBinding: Binding<String> {
+        if sourceVersion == .edited { return $draft }
+        // Keep the previous result visible while a fresh optimisation is in flight.
+        let data = sourceVersion == .original ? asset.original : asset.optimised?.data
+        return .constant(data.flatMap { try? SVGDocument.text($0) } ?? "")
+    }
+
+    private func resetDraft() { draft = (try? SVGDocument.text(asset.working)) ?? "" }
 }
 
 private struct DiffInput: Equatable {

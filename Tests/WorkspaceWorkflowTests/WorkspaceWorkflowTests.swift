@@ -1,11 +1,31 @@
+import AppKit
 import Foundation
 import OptimiserCore
+import SwiftUI
 @testable import SVGOptimiser
 import Testing
 
 @MainActor
 struct WorkspaceWorkflowTests {
     private static let artwork = Data(#"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="12"><!-- example --><path d="M.1234 0H12V7Z"/></svg>"#.utf8)
+
+    @Test func sourceEditorScrollsToEndOfLongMinifiedLine() throws {
+        let scroll = SourceEditor.makeScrollView(coordinator: .init(binding: .constant("")))
+        scroll.frame = NSRect(x: 0, y: 0, width: 360, height: 160)
+        scroll.layoutSubtreeIfNeeded()
+        let editor = try #require(scroll.documentView as? NSTextView)
+        let layout = try #require(editor.layoutManager)
+        let container = try #require(editor.textContainer)
+        editor.string = "<svg>" + String(repeating: "0123456789", count: 1_000) + "</svg>"
+        layout.ensureLayout(for: container)
+        scroll.layoutSubtreeIfNeeded()
+
+        let endOfLine = layout.usedRect(for: container).maxX + editor.textContainerOrigin.x
+        let width = scroll.contentView.bounds.width
+        #expect(editor.frame.width > width)
+        scroll.contentView.scroll(to: NSPoint(x: editor.frame.maxX - width, y: 0))
+        #expect(scroll.documentVisibleRect.maxX >= endOfLine)
+    }
 
     @Test func migratesLegacyPresetsAndPersistsStyleRemovalOptOut() throws {
         struct LegacyLibrary: Encodable {
@@ -64,6 +84,26 @@ struct WorkspaceWorkflowTests {
         #expect(model.configurations.map(\.precision) == [3, 3])
         model.undo.redo()
         #expect(model.configurations.map(\.precision) == [5, 5])
+    }
+
+    @Test func inspectorSettingsRefreshTheOptimisedSource() async throws {
+        let model = WorkspaceModel(preferences: Preferences(storage: nil))
+        let asset = SVGAsset(name: "Artwork.svg", data: Self.artwork)
+        model.workspace.assets = [asset]
+        model.selection = [asset.id]
+        model.optimise([asset])
+        try await waitUntil { model.processing.isEmpty }
+        let first = try #require(model.focused?.data(for: .optimised))
+        #expect(!String(decoding: first, as: UTF8.self).contains("<!--"))
+
+        model.editSettings({ $0.plugins["removeComments"] = nil }, override: { overrides, _ in
+            overrides.plugins["removeComments"] = .disabled
+        })
+        #expect(model.focused?.optimised?.data == first)
+        try await waitUntil { model.processing.isEmpty }
+        let updated = try #require(model.focused?.data(for: .optimised))
+        #expect(model.focused?.id == asset.id)
+        #expect(String(decoding: updated, as: UTF8.self).contains("<!--example-->"))
     }
 
     @Test func supersededOptimisationCannotOverwriteEditedSource() async throws {

@@ -49,7 +49,7 @@ struct EngineTests {
 
 extension EngineTests {
     @Test func allBuiltInPresetsRemoveEmbeddedStylesAndAllowOptOut() async throws {
-        let source = Data(#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><style>.logo{fill:red}</style><path class="logo" style="stroke:blue" d="M1 1h5v4z"/></svg>"#.utf8)
+        let source = Data(#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><style>.logo{fill:red}</style><path class="logo" style="stroke:blue" d="M1 1h5v4z"/><path class="logo" style="stroke:green" d="M9 9h5v4z"/></svg>"#.utf8)
         let engine = SVGOEngine()
         let plugin = Plugin.removeStyleElement.id
 
@@ -58,7 +58,7 @@ extension EngineTests {
             let result = try await engine.optimise(source, configuration: preset.configuration, assetID: UUID())
             let text = try SVGDocument.text(result.data)
             #expect(!text.contains("<style"))
-            #expect(text.contains("style="))
+            #expect(text.components(separatedBy: "fill:red").count == 3, "Preset \(preset.name)")
         }
         var configuration = Preset.balanced.configuration
         configuration.plugins[plugin] = nil
@@ -110,9 +110,7 @@ extension EngineTests {
             let baseline = try pixels(source)
             #expect(stride(from: 3, to: baseline.count, by: 4).contains { baseline[$0] > 0 })
             for preset in Preset.builtIn.prefix(2) {
-                var configuration = preset.configuration
-                if name == "accessible.svg" { configuration.plugins[Plugin.removeStyleElement.id] = nil }
-                let result = try await engine.optimise(source, configuration: configuration, assetID: UUID())
+                let result = try await engine.optimise(source, configuration: preset.configuration, assetID: UUID())
                 let output = try pixels(result.data)
                 let error = zip(baseline, output).reduce(0) { total, pair in
                     total + abs(Int(pair.0) - Int(pair.1))

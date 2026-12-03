@@ -47,13 +47,17 @@ public enum SVGOJSON {
         return config
     }
 
-    public static func encode(_ configuration: Optimisation) throws -> Data {
+    public static func encode(_ configuration: Optimisation, includingPluginDependencies: Bool = false) throws -> Data {
         try configuration.validate()
-        let engine = Optimisation.EngineConfiguration(floatPrecision: configuration.precision, multipass: configuration.multipass,
-            js2svg: .init(pretty: configuration.pretty, indent: configuration.indent, finalNewline: configuration.finalNewline),
-            plugins: Plugin.catalog.compactMap { plugin in
-                configuration.plugins[plugin.id].map { .init(name: plugin.id, params: $0) }
-            })
+        let engine = if includingPluginDependencies {
+            try configuration.engineConfig()
+        } else {
+            Optimisation.EngineConfiguration(floatPrecision: configuration.precision, multipass: configuration.multipass,
+                js2svg: .init(pretty: configuration.pretty, indent: configuration.indent, finalNewline: configuration.finalNewline),
+                plugins: Plugin.catalog.compactMap { plugin in
+                    configuration.plugins[plugin.id].map { .init(name: plugin.id, params: $0) }
+                })
+        }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         return try encoder.encode(engine)

@@ -43,7 +43,7 @@ public struct Plugin: Identifiable, Sendable {
 
     public static let removeStyleElement = Plugin(
         "removeStyleElement", "Remove Style Elements", "Styling",
-        "Removes embedded <style> elements. Artwork that relies on their CSS may look different."
+        "Inlines static stylesheet rules before removing <style> elements. Dynamic styling may require a stylesheet."
     )
 
     // Explicit ordering gives each plugin one execution per pass and keeps reference
@@ -128,11 +128,17 @@ public struct Optimisation: Codable, Equatable, Sendable {
         else { throw SVGError.message("Unsupported or conflicting optimisation settings.") }
     }
 
-    func engineConfig(assetID: UUID) throws -> EngineConfiguration {
+    func engineConfig(assetID: UUID? = nil) throws -> EngineConfiguration {
         try validate()
+        var enabled = plugins
+        if enabled[Plugin.removeStyleElement.id] != nil {
+            // Keep class and ID attributes while applying rules to every matching element.
+            enabled["inlineStyles", default: [:]]["onlyMatchedOnce"] = .bool(false)
+            enabled["inlineStyles", default: [:]]["removeMatchedSelectors"] = .bool(false)
+        }
         let entries = Plugin.catalog.compactMap { plugin -> EngineConfiguration.Entry? in
-            guard var parameters = plugins[plugin.id] else { return nil }
-            if plugin.id == "prefixIds", parameters["prefix"] == nil {
+            guard var parameters = enabled[plugin.id] else { return nil }
+            if plugin.id == "prefixIds", parameters["prefix"] == nil, let assetID {
                 parameters["prefix"] = .string("svg-" + assetID.uuidString.lowercased())
             }
             return .init(name: plugin.id, params: parameters)

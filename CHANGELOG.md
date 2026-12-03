@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.3
+
+- Fixed horizontal scrolling for long SVG source lines.
+- The Optimised source view now refreshes when an inspector change finishes processing.
+- Remove Style Elements now applies matching static stylesheet rules to SVG elements before deleting the stylesheet.
+
 ## 0.2.2
 
 - Enabled automatic updates for GitHub prereleases using a signed Sparkle feed and signed update archives.
