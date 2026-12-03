@@ -4,20 +4,21 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <channel>
         <title>Distil</title>
         <item>
-            <title>0.2.2</title>
-            <pubDate>Thu, 03 Dec 2026 13:07:32 +0000</pubDate>
-            <sparkle:version>4</sparkle:version>
-            <sparkle:shortVersionString>0.2.2</sparkle:shortVersionString>
+            <title>0.2.3</title>
+            <pubDate>Thu, 03 Dec 2026 13:20:52 +0000</pubDate>
+            <sparkle:version>5</sparkle:version>
+            <sparkle:shortVersionString>0.2.3</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
             <description sparkle:format="markdown"><![CDATA[
-- Enabled automatic updates for GitHub prereleases using a signed Sparkle feed and signed update archives.
-- Added a link to GitHub Releases for builds that use manual updates.
+- Fixed horizontal scrolling for long SVG source lines.
+- The Optimised source view now refreshes when an inspector change finishes processing.
+- Remove Style Elements now applies matching static stylesheet rules to SVG elements before deleting the stylesheet.
 
 ]]></description>
-            <enclosure url="https://github.com/matthewjrallen/distil/releases/download/v0.2.2/Distil-0.2.2.zip" length="4757191" type="application/octet-stream" sparkle:edSignature="RtVOmiM3dw5ej6MD2O3FQD7EYslDj3WYf00+yGCK92W0w3vPKxStk57D6IunMvH/3HZzAHSdp8qC9Bq/uit3Dg=="></enclosure>
+            <enclosure url="https://github.com/matthewjrallen/distil/releases/download/v0.2.3/Distil-0.2.3.zip" length="4758531" type="application/octet-stream" sparkle:edSignature="Z6LgSCiukJw6ban+VWqMTRden3q2J2y0sKbVbUP1JuZ2yKB+9u7rj2vLr+258FtsGM/IbRipsPedoLo1EOPHCg=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: CH9qhD4iA/oXasG0Ma/c0uQZwRf6RGkH71RRRR1uDwlIkyQtBvmFUxxQ8B2jxfbXKDN3zGQqZd1N40t3EZd/BA==
-length: 1298
+edSignature: 8rQMfUkDd4RutK/xnWle17PYEDH+XfYMH1lp/1oD+AApfICq5vJ7l4wLEDzG2lwuRWcjVo1p0CNV1ipCwAXmDA==
+length: 1382
 -->
