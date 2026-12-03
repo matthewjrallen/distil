@@ -286,16 +286,6 @@
 			isa = PBXBuildFile;
 			productRef = 7C4902E04C232AC63F9E2675;
 		};
-		EEA2DD7B288C332E38766FEE = {
-			isa = PBXBuildFile;
-			productRef = 7C4902E04C232AC63F9E2675;
-			settings = {
-				ATTRIBUTES = (
-					CodeSignOnCopy,
-					RemoveHeadersOnCopy,
-				);
-			};
-		};
 		EF00B4C26D3BA245CBAB3F00 = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -393,17 +383,6 @@
 			buildActionMask = 2147483647;
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		4614CA87867D95A565F62135 = {
-			isa = PBXCopyFilesBuildPhase;
-			files = (
-				EEA2DD7B288C332E38766FEE,
-			);
-			buildActionMask = 2147483647;
-			runOnlyForDeploymentPostprocessing = 0;
-			dstPath = "";
-			dstSubfolderSpec = 10;
-			name = "Embed Frameworks";
-		};
 		7D1043473D55BFA90E8530D3 = {
 			isa = PBXNativeTarget;
 			name = Distil;
@@ -415,7 +394,6 @@
 				949D493B91791558E87BC5D7,
 				AA91A00E9472A8EDED3F71E4,
 				8ECC8B5D05B79F879ACDF1A2,
-				4614CA87867D95A565F62135,
 			);
 			buildRules = (
 			);

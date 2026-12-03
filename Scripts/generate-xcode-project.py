@@ -99,9 +99,8 @@ remote = obj("sparkle-package", "XCRemoteSwiftPackageReference", repositoryURL="
              requirement={"kind": "exactVersion", "version": "2.10.1"})
 app_core, link_core = package_product("app", local, "OptimiserCore")
 test_core, link_test_core = package_product("test", local, "OptimiserCore")
+# Xcode embeds the linked binary framework from the Swift package.
 sparkle, link_sparkle = package_product("app", remote, "Sparkle")
-copy_sparkle = obj("embed-sparkle", "PBXBuildFile", productRef=sparkle,
-                  settings={"ATTRIBUTES": ["CodeSignOnCopy", "RemoveHeadersOnCopy"]})
 app = obj("app", "PBXNativeTarget", name="Distil", productName="Distil",
           productReference=app_product, productType="com.apple.product-type.application",
           buildConfigurationList=configurations("app", {
@@ -122,7 +121,6 @@ app = obj("app", "PBXNativeTarget", name="Distil", productName="Distil",
               phase("app-sources", "PBXSourcesBuildPhase", app_sources),
               phase("app-link", "PBXFrameworksBuildPhase", [link_core, link_sparkle]),
               phase("app-resources", "PBXResourcesBuildPhase", [build_file(icon), build_file(sparkle_license)]),
-              phase("app-embed", "PBXCopyFilesBuildPhase", [copy_sparkle], dstPath="", dstSubfolderSpec=10, name="Embed Frameworks"),
           ], buildRules=[], dependencies=[], packageProductDependencies=[app_core, sparkle])
 test = obj("test", "PBXNativeTarget", name="OptimiserCoreTests", productName="OptimiserCoreTests",
            productReference=test_product, productType="com.apple.product-type.bundle.unit-test",
