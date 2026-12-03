@@ -1,11 +1,23 @@
-<?xml version="1.0" encoding="utf-8" standalone="yes"?><!-- sparkle-sign-warning:
+<?xml version="1.0" standalone="yes"?><!-- sparkle-sign-warning:
 IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
 --><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
     <channel>
-        <title>Distil prerelease updates</title>
-        <link>https://github.com/matthewjrallen/distil/releases</link>
+        <title>Distil</title>
+        <item>
+            <title>0.2.2</title>
+            <pubDate>Thu, 03 Dec 2026 13:07:32 +0000</pubDate>
+            <sparkle:version>4</sparkle:version>
+            <sparkle:shortVersionString>0.2.2</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
+            <description sparkle:format="markdown"><![CDATA[
+- Enabled automatic updates for GitHub prereleases using a signed Sparkle feed and signed update archives.
+- Added a link to GitHub Releases for builds that use manual updates.
+
+]]></description>
+            <enclosure url="https://github.com/matthewjrallen/distil/releases/download/v0.2.2/Distil-0.2.2.zip" length="4757191" type="application/octet-stream" sparkle:edSignature="RtVOmiM3dw5ej6MD2O3FQD7EYslDj3WYf00+yGCK92W0w3vPKxStk57D6IunMvH/3HZzAHSdp8qC9Bq/uit3Dg=="></enclosure>
+        </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: 6zVucilpwuVMwyJkaCMnkMT7OmQ9YWPk5V6HTTF8XUC44YcJEUQSeJC0CQ91loQI7OTaFtf2cT9/5O4uiXFUBw==
-length: 534
+edSignature: CH9qhD4iA/oXasG0Ma/c0uQZwRf6RGkH71RRRR1uDwlIkyQtBvmFUxxQ8B2jxfbXKDN3zGQqZd1N40t3EZd/BA==
+length: 1298
 -->
