@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.4
+
+- Source now opens on Optimised, so inspector changes are visible without switching versions. Choose Edited to edit the SVG source.
+
 ## 0.2.3
 
 - Fixed horizontal scrolling for long SVG source lines.

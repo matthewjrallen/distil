@@ -302,8 +302,8 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				CURRENT_PROJECT_VERSION = 5;
-				MARKETING_VERSION = 0.2.3;
+				CURRENT_PROJECT_VERSION = 6;
+				MARKETING_VERSION = 0.2.4;
 			};
 			name = Debug;
 		};
@@ -323,8 +323,8 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				CURRENT_PROJECT_VERSION = 5;
-				MARKETING_VERSION = 0.2.3;
+				CURRENT_PROJECT_VERSION = 6;
+				MARKETING_VERSION = 0.2.4;
 			};
 			name = Release;
 		};

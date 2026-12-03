@@ -11,10 +11,10 @@ struct AssetDetail: View {
         var id: Self { self }
     }
 
-    @State private var mode = Mode.compare
+    @State private var mode: Mode
     @State private var scale = 1.0
     @State private var actualSize = false
-    @State private var sourceVersion = SVGVersion.edited
+    @State private var sourceVersion = SVGVersion.optimised
     @State private var draft = ""
     @State private var diff: [LineDifference.Row] = []
     @State private var optimisedDimensions = "—"
@@ -23,6 +23,12 @@ struct AssetDetail: View {
     @State private var leftVersion = SVGVersion.original
     @State private var customBackground = Color(white: 0.44)
     @State private var useCustomBackground = false
+
+    init(asset: SVGAsset, model: WorkspaceModel, initialMode: Mode = .compare) {
+        self.asset = asset
+        self.model = model
+        _mode = State(initialValue: initialMode)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {

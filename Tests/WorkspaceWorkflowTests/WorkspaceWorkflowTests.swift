@@ -106,6 +106,40 @@ struct WorkspaceWorkflowTests {
         #expect(String(decoding: updated, as: UTF8.self).contains("<!--example-->"))
     }
 
+    @Test func inspectorCheckboxRefreshesTheVisibleOptimisedEditor() async throws {
+        let model = WorkspaceModel(preferences: Preferences(storage: nil))
+        let asset = SVGAsset(name: "Artwork.svg", data: Self.artwork)
+        model.workspace.assets = [asset]
+        model.focus(asset.id)
+        model.optimise([asset])
+        try await waitUntil { model.processing.isEmpty }
+        let initial = try #require(model.focused?.data(for: .optimised))
+        let hosting = NSHostingView(rootView: InspectorAndSource(model: model))
+        hosting.frame = NSRect(x: 0, y: 0, width: 900, height: 650)
+        let window = NSWindow(contentRect: hosting.frame, styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = hosting
+        defer { window.contentView = nil }
+
+        try await waitUntil {
+            hosting.layoutSubtreeIfNeeded()
+            return self.descendant(of: hosting, type: NSTextView.self) { !$0.string.isEmpty } != nil
+        }
+        let editor = try #require(descendant(of: hosting, type: NSTextView.self) { !$0.string.isEmpty })
+        try #require(!editor.isEditable, "Source should open on the read-only Optimised version.")
+        #expect(editor.string == String(decoding: initial, as: UTF8.self))
+        let pretty = try #require(descendant(of: hosting, type: NSButton.self) { $0.title == "Pretty-print output" })
+        pretty.performClick(nil)
+        try await waitUntil { model.processing.isEmpty }
+        let result = try #require(model.focused?.data(for: .optimised))
+        try #require(result != initial)
+        try await waitUntil { editor.string == String(decoding: result, as: UTF8.self) }
+
+        pretty.performClick(nil)
+        try await waitUntil { model.processing.isEmpty }
+        #expect(model.focused?.data(for: .optimised) == initial)
+        try await waitUntil { editor.string == String(decoding: initial, as: UTF8.self) }
+    }
+
     @Test func supersededOptimisationCannotOverwriteEditedSource() async throws {
         let engine = PausingEngine()
         let preferences = Preferences(storage: nil)
@@ -157,6 +191,27 @@ struct WorkspaceWorkflowTests {
         while !(await condition()) {
             guard clock.now < deadline else { throw SVGError.message("Timed out waiting for workspace state.") }
             try await Task.sleep(for: .milliseconds(15))
+        }
+    }
+
+    private func descendant<View: NSView>(of root: NSView, type: View.Type, matching: (View) -> Bool) -> View? {
+        if let view = root as? View, matching(view) { return view }
+        for child in root.subviews {
+            if let view = descendant(of: child, type: type, matching: matching) { return view }
+        }
+        return nil
+    }
+}
+
+private struct InspectorAndSource: View {
+    let model: WorkspaceModel
+
+    var body: some View {
+        HStack {
+            if let asset = model.focused {
+                AssetDetail(asset: asset, model: model, initialMode: .source)
+            }
+            OptimisationInspector(model: model).frame(width: 280)
         }
     }
 }
