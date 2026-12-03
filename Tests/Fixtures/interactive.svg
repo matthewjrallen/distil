@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="40" height="40" viewBox="0 0 40 40" aria-labelledby="title">
+  <title id="title">Animated demo card</title>
+  <metadata><inkscape:label>Reference animation</inkscape:label></metadata>
+  <defs><symbol id="square"><rect width="12" height="12" rx="2"/></symbol></defs>
+  <use href="#square" x="4" y="4" fill="teal"/>
+  <g id="orbit"><circle cx="27" cy="18" r="4"><animate attributeName="cy" values="18;26;18" dur="2s" repeatCount="indefinite"/></circle></g>
+  <image x="4" y="25" width="8" height="8" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a/wAAAABJRU5ErkJggg=="/>
+  <image href="textures/checker.png" x="27" y="26" width="8" height="8"/>
+  <g onmouseover="void 0"><path d="M2 36H38" stroke="currentColor"/></g>
+  <script>void 0</script>
+</svg>

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">
+  <title>Vector anchors</title>
+  <!-- Simple artwork for visual fidelity checks -->
+  <rect x="4" y="4" width="88" height="88" rx="16" fill="#111122"/>
+  <path d="M20.00003 67.00002 C25.0001 83.0001 60.0001 17.0001 76.0002 27.0001" fill="none" stroke="#00ff00" stroke-width="3"/>
+  <circle cx="20" cy="67" r="5" fill="#ffffff"/>
+  <circle cx="76" cy="27" r="5" fill="#ffffff"/>
+</svg>

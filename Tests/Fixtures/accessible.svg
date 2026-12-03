@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="64" viewBox="0 0 96 64" role="img" aria-labelledby="title description">
+  <!-- workspace fixture -->
+  <title id="title">Vector wave</title><desc id="description">Curved line on a gradient</desc>
+  <defs>
+    <linearGradient id="paint"><stop stop-color="#ff0000"/><stop offset="1" stop-color="#ffffff"/></linearGradient>
+    <clipPath id="clip"><circle cx="48" cy="32" r="24"/></clipPath>
+    <mask id="mask"><rect width="96" height="64" fill="white"/></mask>
+    <symbol id="badge"><circle r="4" fill="blue"/></symbol>
+  </defs>
+  <style>.wave{stroke:#ffffff;stroke-width:2}</style>
+  <rect width="96" height="64" fill="url(#paint)" mask="url(#mask)" clip-path="url(#clip)"/>
+  <path class="wave" d="M10.00012 47.99988 C24.01234 0 72 64 86 16" fill="none"/>
+  <use href="#badge" x="48" y="32"/>
+</svg>

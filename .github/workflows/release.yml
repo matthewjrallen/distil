@@ -1,0 +1,143 @@
+name: Stable macOS release
+on:
+  push:
+    tags:
+      - 'v*'
+permissions: {}
+concurrency:
+  group: stable-release-and-appcast
+  cancel-in-progress: false
+jobs:
+  release:
+    if: vars.ENABLE_STABLE_RELEASES == 'true'
+    runs-on: macos-26
+    environment: production
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      APP_IDENTIFIER: ${{ vars.APP_IDENTIFIER }}
+      SPARKLE_PUBLIC_KEY: ${{ vars.SPARKLE_PUBLIC_KEY }}
+      SPARKLE_FEED: ${{ vars.SPARKLE_FEED }}
+      DEVELOPER_ID: ${{ vars.DEVELOPER_ID }}
+      PROJECT_REPOSITORY_URL: https://github.com/${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: Engine/package-lock.json
+      - name: Check version and release configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          [[ -n "$APP_IDENTIFIER" && "$APP_IDENTIFIER" != "local.svgoptimiser" && -n "$SPARKLE_PUBLIC_KEY" && -n "$SPARKLE_FEED" && -n "$DEVELOPER_ID" ]]
+          echo "APP_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+          # The offset leaves room for staged local builds. Keep APP_BUILD monotonic.
+          echo "APP_BUILD=$((100000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+      - name: Verify engine and test application
+        run: |
+          Scripts/verify-engine.sh
+          xcodebuild -project SVGOptimiser.xcodeproj -scheme 'SVG Optimiser' -destination 'platform=macOS' ONLY_ACTIVE_ARCH=YES test
+          swift test --filter WorkspaceWorkflowTests
+      - name: Configure Developer ID and notarisation
+        env:
+          DEVELOPER_CERTIFICATE: ${{ secrets.DEVELOPER_CERTIFICATE }}
+          DEVELOPER_CERTIFICATE_PASSWORD: ${{ secrets.DEVELOPER_CERTIFICATE_PASSWORD }}
+          NOTARY_API_KEY: ${{ secrets.NOTARY_API_KEY }}
+          NOTARY_KEY_ID: ${{ vars.NOTARY_KEY_ID }}
+          NOTARY_ISSUER: ${{ vars.NOTARY_ISSUER }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          keychain="$RUNNER_TEMP/svg-signing.keychain-db"
+          password="$(openssl rand -hex 24)"
+          printf '%s' "$DEVELOPER_CERTIFICATE" | base64 -D > "$RUNNER_TEMP/svg-certificate.p12"
+          printf '%s' "$NOTARY_API_KEY" | base64 -D > "$RUNNER_TEMP/notary.p8"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 7200 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          security import "$RUNNER_TEMP/svg-certificate.p12" -k "$keychain" -P "$DEVELOPER_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
+          xcrun notarytool store-credentials SVGOptimiser --keychain "$keychain" --key "$RUNNER_TEMP/notary.p8" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER"
+          echo NOTARY_PROFILE=SVGOptimiser >> "$GITHUB_ENV"
+          echo "NOTARY_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+          rm "$RUNNER_TEMP/svg-certificate.p12" "$RUNNER_TEMP/notary.p8"
+      - name: Sign, notarise and package
+        run: Scripts/build.sh && Scripts/package.sh
+      - name: Prepare signed appcast
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ -n "$SPARKLE_PRIVATE_KEY" ]]
+          Scripts/fetch-sparkle-tools.sh
+          name="SVG-Optimiser-$APP_VERSION"
+          # Use a version-specific note derived from the changelog.
+          awk -v version="$APP_VERSION" '
+            /^## / && keep { exit }
+            /^## / && ($2 == version || $2 == "[" version "]") {keep=1; next}
+            keep { print }
+          ' CHANGELOG.md > "dist/$name.md"
+          grep -q '[[:alnum:]]' "dist/$name.md"
+          Scripts/appcast.sh "dist/$name.zip" "$PROJECT_REPOSITORY_URL/releases/download/$GITHUB_REF_NAME/" "dist/$name.md" site
+      - uses: actions/configure-pages@v5
+      - name: Check upgrade order against the current feed
+        shell: bash
+        run: |
+          set -euo pipefail
+          previous="$(mktemp)"
+          trap 'rm -f "$previous"' EXIT
+          status="$(curl --silent --show-error --location --retry 3 --write-out '%{http_code}' --output "$previous" "$SPARKLE_FEED")"
+          if [ "$status" = 200 ]; then
+            python3 - "$previous" "$APP_BUILD" "$APP_VERSION" <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+          feed, build, version = sys.argv[1:]
+          sparkle = "{http://www.andymatuschak.org/xml-namespaces/sparkle}"
+          for item in ET.parse(feed).findall("./channel/item"):
+              enclosure = item.find("enclosure")
+              if enclosure is None:
+                  continue
+              current = item.findtext(sparkle + "version") or enclosure.get(sparkle + "version")
+              previous = item.findtext(sparkle + "shortVersionString") or enclosure.get(sparkle + "shortVersionString")
+              if current and int(build) <= int(current):
+                  raise SystemExit("Build number must exceed the public feed.")
+              if previous and tuple(map(int, version.split("."))) <= tuple(map(int, previous.split("."))):
+                  raise SystemExit("Version must exceed the public feed.")
+          PY
+          elif [ "$status" != 404 ]; then
+            echo "Could not verify the previous public feed (HTTP $status)." >&2
+            exit 1
+          fi
+      - name: Publish and verify release assets
+        shell: bash
+        run: |
+          set -euo pipefail
+          name="SVG-Optimiser-$APP_VERSION"
+          gh release create "$GITHUB_REF_NAME" --verify-tag --draft --title "SVG Optimiser $APP_VERSION" --notes-file "dist/$name.md"
+          gh release upload "$GITHUB_REF_NAME" "dist/$name.dmg" "dist/$name.zip" "dist/$name-SHA256SUMS.txt"
+          gh release edit "$GITHUB_REF_NAME" --draft=false --latest
+          download="$(mktemp -d)"
+          trap 'rm -rf "$download"' EXIT
+          for file in "$name.dmg" "$name.zip" "$name-SHA256SUMS.txt"; do
+            curl --fail --silent --show-error --location --retry 6 --retry-all-errors \
+              "$PROJECT_REPOSITORY_URL/releases/download/$GITHUB_REF_NAME/$file" -o "$download/$file"
+          done
+          cmp "dist/$name-SHA256SUMS.txt" "$download/$name-SHA256SUMS.txt"
+          (cd "$download" && shasum -a 256 -c "$name-SHA256SUMS.txt")
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - uses: actions/deploy-pages@v4
+        id: deployment
+      - name: Remove temporary signing keychain
+        if: always() && env.NOTARY_KEYCHAIN != ''
+        run: security delete-keychain "$NOTARY_KEYCHAIN"

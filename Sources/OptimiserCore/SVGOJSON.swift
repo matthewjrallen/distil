@@ -1,0 +1,61 @@
+import Foundation
+
+public enum SVGOJSON {
+    private struct Options: Decodable {
+        struct SVGOptions: Decodable {
+            let pretty: Bool?
+            let indent: String?
+            let finalNewline: Bool?
+        }
+
+        struct Entry: Codable {
+            var name: String
+            var params: [String: JSONValue]?
+
+            init(from decoder: Decoder) throws {
+                if let string = try? decoder.singleValueContainer().decode(String.self) {
+                    name = string
+                } else {
+                    let values = try decoder.container(keyedBy: CodingKeys.self)
+                    name = try values.decode(String.self, forKey: .name)
+                    params = try values.decodeIfPresent([String: JSONValue].self, forKey: .params)
+                }
+            }
+        }
+
+        let floatPrecision: Int?
+        let multipass: Bool?
+        let js2svg: SVGOptions?
+        let plugins: [Entry]
+    }
+
+    public static func decode(_ data: Data) throws -> Optimisation {
+        let options = try JSONDecoder().decode(Options.self, from: data)
+        var config = Optimisation()
+        config.precision = options.floatPrecision ?? config.precision
+        config.multipass = options.multipass ?? config.multipass
+        config.pretty = options.js2svg?.pretty ?? config.pretty
+        config.indent = options.js2svg?.indent ?? config.indent
+        config.finalNewline = options.js2svg?.finalNewline ?? config.finalNewline
+        for entry in options.plugins {
+            guard config.plugins[entry.name] == nil else {
+                throw SVGError.message("Duplicate SVGO plugin: \(entry.name)")
+            }
+            config.plugins[entry.name] = entry.params ?? [:]
+        }
+        try config.validate()
+        return config
+    }
+
+    public static func encode(_ configuration: Optimisation) throws -> Data {
+        try configuration.validate()
+        let engine = Optimisation.EngineConfiguration(floatPrecision: configuration.precision, multipass: configuration.multipass,
+            js2svg: .init(pretty: configuration.pretty, indent: configuration.indent, finalNewline: configuration.finalNewline),
+            plugins: Plugin.catalog.compactMap { plugin in
+                configuration.plugins[plugin.id].map { .init(name: plugin.id, params: $0) }
+            })
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        return try encoder.encode(engine)
+    }
+}

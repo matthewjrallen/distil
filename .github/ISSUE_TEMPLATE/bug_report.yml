@@ -1,0 +1,21 @@
+name: Bug report
+description: Report an issue with SVG Optimiser
+body:
+  - type: input
+    id: versions
+    attributes:
+      label: App version, macOS version and processor
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include the expected result and the actual result.
+    validations:
+      required: true
+  - type: textarea
+    id: svg
+    attributes:
+      label: SVG and optimisation settings
+      description: Share a minimal fixture you have permission to publish, plus the preset or exported configuration.

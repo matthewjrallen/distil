@@ -1,0 +1,937 @@
+import AppKit
+import Foundation
+import Observation
+import OptimiserCore
+import UniformTypeIdentifiers
+
+@MainActor @Observable
+final class WorkspaceModel {
+    enum Filter: String, CaseIterable, Identifiable {
+        case all = "All files", warnings = "Warnings", failed = "Failed", pending = "Pending", overrides = "Overrides"
+        var id: Self { self }
+    }
+
+    enum SaveState: String { case saved = "Saved", pending = "Unsaved changes", saving = "Saving…", failed = "Save failed" }
+
+    struct Message: Identifiable {
+        let id = UUID()
+        let title: String
+        let detail: String
+    }
+
+    let preferences: Preferences
+    let store: ProjectStore
+    let undo = UndoManager()
+    var workspace: Workspace
+    var projects: [ProjectStore.Summary] = []
+    var selection: Set<UUID> = []
+    var focusID: UUID?
+    var anchor: UUID?
+    var query = ""
+    var filter = Filter.all
+    var layout: Layout
+    var previewVersion: SVGVersion = .optimised
+    var previewOverrides: [UUID: SVGVersion] = [:]
+    var saveState = SaveState.saved
+    var message: Message?
+    var status = ""
+    var lastExport: URL?
+    var processing: Set<UUID> = []
+    var completed = 0
+    var batchTotal = 0
+    var importing = false
+    var exporting = false
+    var transitioning = false
+    var searchRequested = 0
+    var showExport = false
+    var exportScope = ExportScope.selection
+    var showingRename = false
+    var showingProperties = false
+    var projectDraft: ProjectDraft?
+    var maximisePreview = false
+
+    private var quick: Workspace
+    private var engines: [any SVGOptimising]
+    private var revisions: [UUID: UUID] = [:]
+    private var processingTask: Task<Void, Never>?
+    private var saveTask: Task<Void, Never>?
+    private var initialisation: Task<Void, Never>?
+    private var initialised = false
+
+    init(preferences: Preferences = Preferences(), store: ProjectStore? = nil,
+         engines: [any SVGOptimising] = (0..<4).map { _ in SVGOEngine() }) {
+        self.preferences = preferences
+        self.store = store ?? ProjectStore(directory: ProjectStore.applicationDirectory().appending(path: "Projects"))
+        let last = preferences.rememberQuickConfiguration ? preferences.lastQuickConfiguration : nil
+        let snapshot = Workspace(preset: last ?? preferences.defaultPreset)
+        workspace = snapshot
+        quick = snapshot
+        layout = preferences.defaultLayout
+        self.engines = engines
+        undo.levelsOfUndo = 20
+        undo.groupsByEvent = false
+    }
+
+    var visible: [SVGAsset] {
+        workspace.assets.filter { asset in
+            let matches = query.isEmpty || ([asset.name] + asset.tags).contains { $0.localizedCaseInsensitiveContains(query) }
+            guard matches else { return false }
+            switch filter {
+            case .all: return true
+            case .warnings: return hasWarning(asset)
+            case .failed: return asset.error != nil
+            case .pending: return asset.needsOptimisation
+            case .overrides: return !asset.overrides.isEmpty
+            }
+        }
+    }
+
+    var selected: [SVGAsset] { workspace.assets.filter { selection.contains($0.id) } }
+    var focused: SVGAsset? {
+        workspace.assets.first { $0.id == focusID && selection.contains($0.id) } ?? selected.first ?? visible.first
+    }
+    var stats: ByteStatistics { ByteStatistics(workspace.assets) }
+    var selectedStats: ByteStatistics { ByteStatistics(selected) }
+    var configurations: [Optimisation] {
+        selection.isEmpty ? [workspace.configuration] : selected.map { $0.configuration(in: workspace) }
+    }
+
+    func hasWarning(_ asset: SVGAsset) -> Bool {
+        !asset.inspection.references.isEmpty || asset.inspection.hasActiveContent ||
+        (asset.savings.map { $0 < 0 } ?? false)
+    }
+
+    func initialise() async {
+        guard !initialised else { return }
+        if let initialisation { await initialisation.value; return }
+        let task = Task { await restoreWorkspace() }
+        initialisation = task
+        await task.value
+        initialised = true
+        initialisation = nil
+    }
+
+    private func restoreWorkspace() async {
+        do {
+            if preferences.restoreSession, let previous = try await store.loadSession() {
+                quick = previous
+                workspace = previous
+                layout = previous.layout.flatMap(Layout.init(rawValue:)) ?? preferences.defaultLayout
+            }
+            await reloadProjects()
+            if preferences.reopenProject,
+               let id = preferences.recent.first(where: { id in projects.contains { $0.id == id } }) {
+                await openProject(id)
+            } else { queuePending() }
+        } catch { report("Workspace restoration failed", error) }
+    }
+
+    func choose(_ asset: SVGAsset, double: Bool = false) {
+        let flags = NSEvent.modifierFlags
+        selection = Selection.clicking(asset.id, ordered: visible.map(\.id), current: selection,
+                                       anchor: anchor, extending: flags.contains(.shift),
+                                       toggling: flags.contains(.command))
+        if !flags.contains(.shift) { anchor = asset.id }
+        focusID = asset.id
+        if double { selection = [asset.id]; setLayout(.detail) }
+    }
+
+    func focus(_ id: UUID) { selection = [id]; focusID = id; anchor = id }
+
+    func step(_ offset: Int) {
+        let collection = selection.count > 1 ? visible.filter { selection.contains($0.id) } : visible
+        guard !collection.isEmpty else { return }
+        let current = collection.firstIndex { $0.id == focused?.id } ?? 0
+        let next = collection[min(max(current + offset, 0), collection.count - 1)].id
+        if selection.count > 1 { focusID = next } else { focus(next) }
+    }
+
+    func setPreview(_ version: SVGVersion, selectedOnly: Bool) {
+        if selectedOnly {
+            for id in selection { previewOverrides[id] = version }
+        } else {
+            previewVersion = version
+            previewOverrides.removeAll()
+        }
+    }
+
+    func setLayout(_ value: Layout) {
+        layout = value
+        workspace.layout = value.rawValue
+        if value != .detail { preferences.defaultLayout = value }
+        scheduleSave()
+    }
+
+    func addFiles() {
+        let panel = NSOpenPanel()
+        panel.title = "Import SVG Files"
+        panel.canChooseDirectories = true
+        panel.allowsMultipleSelection = true
+        panel.allowedContentTypes = [.svg]
+        if panel.runModal() == .OK { importFiles(panel.urls) }
+    }
+
+    func importFiles(_ urls: [URL], externally: Bool = false) {
+        guard !urls.isEmpty, !transitioning else { return }
+        Task {
+            let packages = urls.filter { $0.pathExtension.lowercased() == ProjectStore.extensionName }
+            let files = urls.filter { $0.pathExtension.lowercased() != ProjectStore.extensionName }
+            if !packages.isEmpty { await importProjects(packages) }
+            guard !files.isEmpty else { return }
+            if externally && workspace.isProject { await openQuick() }
+            guard !externally || !workspace.isProject else { return }
+            guard !importing else {
+                message = .init(title: "Import in progress", detail: "Wait for the current import to finish and try again.")
+                return
+            }
+            importing = true
+            let id = workspace.id
+            let recursive = preferences.recursive
+            let limit = preferences.limitMiB * 1024 * 1024
+            let result = await Task.detached(priority: .userInitiated) {
+                AssetImport.load(files, recursive: recursive, limit: limit)
+            }.value
+            importing = false
+            guard workspace.id == id else {
+                message = .init(title: "Workspace changed", detail: "The import was stopped. Choose the destination workspace and try again.")
+                return
+            }
+            add(result.assets)
+            if !result.issues.isEmpty {
+                message = .init(title: "Some files could not be imported", detail: result.issues.prefix(12).joined(separator: "\n"))
+            }
+        }
+    }
+
+    func paste() {
+        guard let source = NSPasteboard.general.string(forType: .string) else { return }
+        let data = Data(source.utf8)
+        guard data.count <= preferences.limitMiB * 1024 * 1024 else {
+            report("Paste failed", SVGError.message("The SVG exceeds the processing limit."))
+            return
+        }
+        let asset = AssetImport.make(name: "Pasted SVG.svg", data: data)
+        if let error = asset.error {
+            report("Clipboard does not contain valid SVG", SVGError.message(error))
+        } else { add([asset]) }
+    }
+
+    private func add(_ incoming: [SVGAsset]) {
+        var hashes = Set(workspace.assets.map(\.fingerprint))
+        var names = Set(workspace.assets.map { FileNames.folded($0.name) })
+        var accepted: [SVGAsset] = []
+        for var asset in incoming {
+            let unique = hashes.insert(asset.fingerprint).inserted
+            guard unique || preferences.keepDuplicateImports else { continue }
+            asset.name = FileNames.unique(asset.name, excluding: &names)
+            accepted.append(asset)
+        }
+        let duplicates = incoming.count - accepted.count
+        if !accepted.isEmpty {
+            change("Import SVGs") { $0.assets.append(contentsOf: accepted) }
+            selection = Set(accepted.map(\.id))
+            focusID = accepted.first?.id
+            if preferences.automatic {
+                enqueue(Set(accepted.filter { $0.error == nil }.map(\.id)), debounce: false)
+            }
+        }
+        status = "Imported \(accepted.count) · \(duplicates) duplicate\(duplicates == 1 ? "" : "s") skipped"
+    }
+
+    func change(_ title: String, _ edit: (inout Workspace) throws -> Void) rethrows {
+        let old = workspace
+        var updated = workspace
+        try edit(&updated)
+        guard updated != old else { return }
+        recordUndo(old, title: title)
+        workspace = updated
+        workspace.modifiedAt = .now
+        scheduleSave()
+    }
+
+    private func recordUndo(_ snapshot: Workspace, title: String) {
+        let group = !undo.isUndoing && !undo.isRedoing
+        if group { undo.beginUndoGrouping() }
+        undo.registerUndo(withTarget: self) { target in
+            MainActor.assumeIsolated { target.restore(snapshot, title: title) }
+        }
+        undo.setActionName(title)
+        if group { undo.endUndoGrouping() }
+    }
+
+    private func restore(_ snapshot: Workspace, title: String) {
+        recordUndo(workspace, title: title)
+        cancelProcessing()
+        workspace = snapshot
+        selection.formIntersection(workspace.assets.map(\.id))
+        scheduleSave()
+        queuePending()
+    }
+
+    func removeSelection() {
+        let ids = selection
+        guard !ids.isEmpty, confirm("Remove \(ids.count) selected file\(ids.count == 1 ? "" : "s")?",
+                                    "You can undo this change.", action: "Remove") else { return }
+        change("Remove SVGs") { $0.assets.removeAll { ids.contains($0.id) } }
+        invalidate(ids)
+        selection.removeAll()
+    }
+
+    func resetEdits(_ assets: [SVGAsset], includingSettings: Bool = false) {
+        let targets = Set(assets.map(\.id))
+        change("Restore Original SVG") { snapshot in
+            for index in snapshot.assets.indices where targets.contains(snapshot.assets[index].id) {
+                snapshot.assets[index].edited = nil
+                snapshot.assets[index].inspection = (try? SVGDocument.inspect(snapshot.assets[index].original)) ?? .unavailable
+                if includingSettings { snapshot.assets[index].overrides = Overrides() }
+                markPending(&snapshot.assets[index])
+            }
+        }
+        refreshProcessing(targets)
+    }
+
+    func markPending(_ asset: inout SVGAsset) {
+        asset.modifiedAt = .now
+        asset.error = nil
+        asset.needsOptimisation = true
+    }
+
+    func editSettings(_ body: (inout Optimisation) -> Void,
+                      override changeOverride: (inout Overrides, Optimisation) -> Void) {
+        let ids = selection
+        var affected = Set<UUID>()
+        do {
+            try change("Change Optimisation Settings") { snapshot in
+                if ids.isEmpty {
+                    body(&snapshot.configuration)
+                    try snapshot.configuration.validate()
+                    for index in snapshot.assets.indices {
+                        let old = snapshot.assets[index].configuration(in: workspace)
+                        let new = snapshot.assets[index].configuration(in: snapshot)
+                        try new.validate()
+                        if old != new {
+                            affected.insert(snapshot.assets[index].id)
+                            markPending(&snapshot.assets[index])
+                        }
+                    }
+                } else {
+                    for index in snapshot.assets.indices where ids.contains(snapshot.assets[index].id) {
+                        let old = snapshot.assets[index].configuration(in: snapshot)
+                        changeOverride(&snapshot.assets[index].overrides, old)
+                        snapshot.assets[index].overrides.presetName = nil
+                        let new = snapshot.assets[index].configuration(in: snapshot)
+                        try new.validate()
+                        if old != new {
+                            affected.insert(snapshot.assets[index].id)
+                            markPending(&snapshot.assets[index])
+                        }
+                    }
+                }
+            }
+            refreshProcessing(affected)
+        } catch { report("Settings could not be applied", error) }
+    }
+
+    func applyPreset(_ preset: Preset, toAll: Bool = false) {
+        let ids = toAll ? Set(workspace.assets.map(\.id)) : selection
+        let changesDefaults = toAll || selection.isEmpty
+        if !ids.isEmpty,
+           workspace.assets.contains(where: { ids.contains($0.id) && !$0.overrides.isEmpty }),
+           !confirm("Replace file overrides?", "Applying \(preset.name) will replace all settings on the affected files.", action: "Apply Preset") { return }
+        if preset.name == "Maximum Compression",
+           !confirm("Apply Maximum Compression?", "Review appearance, IDs and references after optimising.", action: "Apply Preset") { return }
+        let before = workspace
+        var affected = Set<UUID>()
+        do {
+            try change("Apply Preset") { snapshot in
+                if changesDefaults {
+                    snapshot.configuration = preset.configuration
+                    snapshot.presetName = preset.name
+                }
+                for index in snapshot.assets.indices where ids.contains(snapshot.assets[index].id) || changesDefaults {
+                    let old = snapshot.assets[index].configuration(in: before)
+                    if ids.contains(snapshot.assets[index].id) {
+                        snapshot.assets[index].overrides = changesDefaults ? Overrides()
+                            : Overrides(replacingWith: preset.configuration, presetName: preset.name)
+                    }
+                    let updated = snapshot.assets[index].configuration(in: snapshot)
+                    try updated.validate()
+                    if old != updated {
+                        affected.insert(snapshot.assets[index].id)
+                        markPending(&snapshot.assets[index])
+                    }
+                }
+            }
+            refreshProcessing(affected)
+        } catch { report("Preset conflicts with file settings", error) }
+    }
+
+    func clearOverrides() {
+        if selection.isEmpty { applyPreset(preferences.defaultPreset); return }
+        let ids = selection
+        change("Reset File Settings") { snapshot in
+            for index in snapshot.assets.indices where ids.contains(snapshot.assets[index].id) {
+                snapshot.assets[index].overrides = Overrides()
+                markPending(&snapshot.assets[index])
+            }
+        }
+        refreshProcessing(ids)
+    }
+
+    func setSource(_ data: Data, id: UUID) {
+        do {
+            let metadata = try SVGDocument.inspect(data)
+            change("Edit SVG Source") { snapshot in
+                guard let index = snapshot.assets.firstIndex(where: { $0.id == id }) else { return }
+                snapshot.assets[index].edited = data == snapshot.assets[index].original ? nil : data
+                snapshot.assets[index].inspection = metadata
+                markPending(&snapshot.assets[index])
+            }
+            refreshProcessing([id])
+        } catch { report("SVG source is invalid", error) }
+    }
+
+    func prepareEdit(_ edit: SVGDocument.Edit, for assets: [SVGAsset]) async throws -> [UUID: Data] {
+        try await Task.detached(priority: .userInitiated) {
+            try Dictionary(uniqueKeysWithValues: assets.map { ($0.id, try SVGDocument.editing($0.working, with: edit)) })
+        }.value
+    }
+
+    func applyEdits(_ data: [UUID: Data], originals: [SVGAsset]) {
+        guard originals.allSatisfy({ before in workspace.assets.contains { $0.id == before.id && $0.working == before.working } }) else {
+            report("Files changed", SVGError.message("Refresh the edit preview before applying it."))
+            return
+        }
+        do {
+            try change("Edit SVG Properties") { snapshot in
+                for index in snapshot.assets.indices {
+                    guard let value = data[snapshot.assets[index].id], value != snapshot.assets[index].working else { continue }
+                    snapshot.assets[index].edited = value == snapshot.assets[index].original ? nil : value
+                    snapshot.assets[index].inspection = try SVGDocument.inspect(value)
+                    markPending(&snapshot.assets[index])
+                }
+            }
+            refreshProcessing(Set(data.keys))
+        } catch { report("SVG properties could not be edited", error) }
+    }
+
+    func rename(_ names: [UUID: String]) {
+        var known = Set<String>()
+        for asset in workspace.assets {
+            let name = names[asset.id] ?? asset.name
+            guard FileNames.valid(name), known.insert(FileNames.folded(name)).inserted else {
+                report("Names conflict", SVGError.message("Enter valid, unique SVG filenames."))
+                return
+            }
+        }
+        change("Rename SVGs") { snapshot in
+            for index in snapshot.assets.indices {
+                if let name = names[snapshot.assets[index].id], name != snapshot.assets[index].name {
+                    snapshot.assets[index].name = name
+                    snapshot.assets[index].modifiedAt = .now
+                }
+            }
+        }
+    }
+
+    func assignTags(_ tags: String) {
+        let values = tags.split(separator: ",").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        let ids = selection
+        change("Edit Tags") { snapshot in
+            for index in snapshot.assets.indices where ids.contains(snapshot.assets[index].id) {
+                snapshot.assets[index].tags = Array(Set(values)).sorted()
+                snapshot.assets[index].modifiedAt = .now
+            }
+        }
+    }
+
+    func report(_ title: String, _ error: Error) {
+        message = Message(title: title, detail: error.localizedDescription)
+    }
+
+    func confirm(_ title: String, _ detail: String, action: String) -> Bool {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = detail
+        alert.addButton(withTitle: action)
+        alert.addButton(withTitle: "Cancel")
+        return alert.runModal() == .alertFirstButtonReturn
+    }
+
+    func cancelProcessing() {
+        processingTask?.cancel()
+        processingTask = nil
+        revisions.removeAll()
+        processing.removeAll()
+        completed = 0
+        batchTotal = 0
+    }
+
+    private func invalidate(_ ids: Set<UUID>) {
+        for id in ids { revisions[id] = nil }
+        processing.subtract(ids)
+    }
+
+    private func refreshProcessing(_ ids: Set<UUID>) {
+        guard !ids.isEmpty else { return }
+        invalidate(ids)
+        if preferences.automatic { enqueue(ids, debounce: true) }
+    }
+
+    func queuePending() {
+        if preferences.automatic {
+            enqueue(Set(workspace.assets.filter { $0.needsOptimisation && $0.error == nil }.map(\.id)), debounce: false)
+        }
+    }
+
+    func optimise(_ assets: [SVGAsset]) { enqueue(Set(assets.map(\.id)), debounce: false) }
+
+    private struct Job: Sendable {
+        let id: UUID
+        let revision: UUID
+        let source: Data
+        let configuration: Optimisation
+    }
+
+    private struct Outcome: Sendable {
+        let job: Job
+        var value: OptimisedSVG?
+        var error: String?
+    }
+
+    private func enqueue(_ ids: Set<UUID>, debounce: Bool) {
+        let ids = ids.union(processing)
+        guard !ids.isEmpty, !engines.isEmpty else { return }
+        let jobs = workspace.assets.compactMap { asset -> Job? in
+            guard ids.contains(asset.id) else { return nil }
+            let revision = UUID()
+            revisions[asset.id] = revision
+            return Job(id: asset.id, revision: revision, source: asset.working, configuration: asset.configuration(in: workspace))
+        }
+        guard !jobs.isEmpty else { return }
+        processingTask?.cancel()
+        let workers = Array(engines.prefix(preferences.workers))
+        processing = Set(jobs.map(\.id))
+        completed = 0
+        batchTotal = jobs.count
+        let batchID = UUID()
+        activeBatch = batchID
+        processingTask = Task {
+            if debounce { try? await Task.sleep(for: .milliseconds(220)) }
+            guard !Task.isCancelled else { return }
+            await withTaskGroup(of: Void.self) { group in
+                for (slot, engine) in workers.enumerated() {
+                    group.addTask {
+                        for index in stride(from: slot, to: jobs.count, by: workers.count) {
+                            guard !Task.isCancelled else { return }
+                            let job = jobs[index]
+                            let outcome: Outcome
+                            do {
+                                let value = try await engine.optimise(job.source, configuration: job.configuration, assetID: job.id)
+                                outcome = Outcome(job: job, value: value)
+                            } catch is CancellationError { return }
+                            catch { outcome = Outcome(job: job, error: error.localizedDescription) }
+                            guard !Task.isCancelled else { return }
+                            await self.receive(outcome)
+                        }
+                    }
+                }
+            }
+            guard !Task.isCancelled, activeBatch == batchID else { return }
+            let finished = workspace.assets.filter { ids.contains($0.id) }
+            let failed = finished.filter { $0.error != nil }.count
+            let unchanged = finished.filter { $0.data(for: .optimised) == $0.working }.count
+            if preferences.showBatchSummaries {
+                status = "\(finished.count - failed) optimised · \(failed) failed · \(unchanged) unchanged"
+            }
+            scheduleSave()
+        }
+    }
+
+    private var activeBatch: UUID?
+
+    private func receive(_ outcome: Outcome) {
+        let id = outcome.job.id
+        guard revisions[id] == outcome.job.revision,
+              let index = workspace.assets.firstIndex(where: { $0.id == id }) else { return }
+        revisions[id] = nil
+        processing.remove(id)
+        completed += 1
+        if let value = outcome.value {
+            workspace.assets[index].optimised = value
+            workspace.assets[index].needsOptimisation = false
+            workspace.assets[index].error = nil
+        } else {
+            workspace.assets[index].needsOptimisation = true
+            workspace.assets[index].error = outcome.error
+        }
+        workspace.assets[index].modifiedAt = .now
+        workspace.modifiedAt = .now
+        scheduleSave(coalescingBatchResults: true)
+    }
+
+    func scheduleSave(coalescingBatchResults: Bool = false) {
+        let isProject = workspace.isProject
+        if isProject { saveState = .pending }
+        if coalescingBatchResults, let saveTask, !saveTask.isCancelled { return }
+        saveTask?.cancel()
+        saveTask = nil
+        if isProject {
+            guard preferences.autosaveProjects else { return }
+        } else {
+            if preferences.rememberQuickConfiguration {
+                let settings = Preset(name: workspace.presetName, configuration: workspace.configuration)
+                let previous = preferences.lastQuickConfiguration
+                if settings.name != previous?.name || settings.configuration != previous?.configuration {
+                    preferences.lastQuickConfiguration = settings
+                }
+            }
+            guard preferences.restoreSession else { return }
+        }
+        let id = workspace.id
+        saveTask = Task {
+            do { try await Task.sleep(for: .milliseconds(450)) } catch { return }
+            guard workspace.id == id else { return }
+            saveTask = nil
+            await persist(workspace, quiet: true)
+        }
+    }
+
+    @discardableResult
+    private func persist(_ snapshot: Workspace, quiet: Bool) async -> Bool {
+        guard !Task.isCancelled else { return false }
+        if snapshot.isProject { saveState = .saving }
+        do {
+            if snapshot.isProject { try await store.save(snapshot) }
+            else if preferences.restoreSession { try await store.saveSession(snapshot) }
+            if workspace == snapshot, snapshot.isProject { saveState = .saved }
+            return true
+        } catch {
+            if workspace.id == snapshot.id && snapshot.isProject { saveState = .failed }
+            if !quiet { report("Save failed", error) }
+            else { status = error.localizedDescription }
+            return false
+        }
+    }
+}
+
+extension WorkspaceModel {
+    struct ProjectDraft: Identifiable {
+        let id = UUID()
+        var existing: UUID?
+        var name: String
+        var notes = ""
+        var icon = "folder"
+        var colour: String?
+        var assets: [SVGAsset]
+        var inheritWorkspace = false
+    }
+
+    func reloadProjects() async {
+        do { projects = try await store.list() }
+        catch { report("Projects could not be listed", error) }
+    }
+
+    private func beforeSwitch() async -> Bool {
+        cancelProcessing()
+        saveTask?.cancel()
+        if workspace.isProject {
+            if !preferences.autosaveProjects && saveState != .saved &&
+                !confirm("Save project before leaving?", "The project has changes waiting to be saved.", action: "Save and Continue") {
+                queuePending()
+                return false
+            }
+            if !(await persist(workspace, quiet: true)) {
+                let leaving = confirm("Leave project with unsaved changes?", "The latest changes could not be saved.", action: "Leave Project")
+                if !leaving { queuePending() }
+                return leaving
+            }
+        } else {
+            quick = workspace
+            _ = await persist(quick, quiet: true)
+        }
+        return true
+    }
+
+    private func activate(_ snapshot: Workspace) {
+        workspace = snapshot
+        previewOverrides.removeAll()
+        cancelProcessing()
+        undo.removeAllActions()
+        selection = []
+        focusID = nil
+        anchor = nil
+        query = ""
+        filter = .all
+        layout = snapshot.layout.flatMap(Layout.init(rawValue:)) ?? preferences.defaultLayout
+        saveState = .saved
+        if snapshot.isProject {
+            preferences.recent = Array(([snapshot.id] + preferences.recent.filter { $0 != snapshot.id }).prefix(10))
+        }
+        queuePending()
+    }
+
+    func openQuick() async {
+        guard workspace.isProject, !transitioning else { return }
+        transitioning = true
+        defer { transitioning = false }
+        if await beforeSwitch() { activate(quick) }
+    }
+
+    func openProject(_ id: UUID) async {
+        guard workspace.id != id, !transitioning else { return }
+        transitioning = true
+        defer { transitioning = false }
+        do {
+            let snapshot = try await store.load(id)
+            if await beforeSwitch() { activate(snapshot) }
+        } catch { report("Project could not be opened", error) }
+    }
+
+    func clearQuick() {
+        Task {
+            guard !transitioning else { return }
+            if workspace.isProject { await openQuick() }
+            guard !workspace.isProject else { return }
+            if workspace.assets.contains(where: \.hasUnexportedChanges),
+               !confirm("Clear Quick Workspace?", "Unexported SVGs and edits will be discarded.", action: "Clear Workspace") { return }
+            saveTask?.cancel()
+            let snapshot = Workspace(preset: preferences.defaultPreset)
+            quick = snapshot
+            activate(snapshot)
+            do {
+                try await store.clearSession()
+            } catch { report("Quick session could not be cleared", error) }
+        }
+    }
+
+    func clearStoredSession() {
+        saveTask?.cancel()
+        Task {
+            do { try await store.clearSession() }
+            catch { report("Quick session could not be cleared", error) }
+        }
+    }
+
+    func save() {
+        if workspace.isProject {
+            saveTask?.cancel()
+            Task { if await persist(workspace, quiet: false) { await reloadProjects() } }
+        } else { startProject(from: workspace.assets, inherit: true) }
+    }
+
+    func startProject(from assets: [SVGAsset] = [], inherit: Bool = false) {
+        projectDraft = ProjectDraft(name: "", assets: assets, inheritWorkspace: inherit)
+    }
+
+    func editProject(_ id: UUID) {
+        Task {
+            do {
+                let snapshot = id == workspace.id ? workspace : try await store.load(id)
+                projectDraft = ProjectDraft(existing: id, name: snapshot.name, notes: snapshot.notes, icon: snapshot.icon,
+                                            colour: snapshot.colour, assets: [])
+            } catch { report("Project could not be edited", error) }
+        }
+    }
+
+    func finishProject(_ draft: ProjectDraft) async {
+        guard !transitioning else { return }
+        let name = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        transitioning = true
+        defer { transitioning = false }
+        do {
+            if let id = draft.existing {
+                if id == workspace.id {
+                    change("Edit Project") { snapshot in
+                        snapshot.name = name
+                        snapshot.notes = draft.notes
+                        snapshot.icon = draft.icon
+                        snapshot.colour = draft.colour
+                    }
+                    saveTask?.cancel()
+                    _ = await persist(workspace, quiet: false)
+                } else {
+                    var snapshot = try await store.load(id)
+                    snapshot.name = name
+                    snapshot.notes = draft.notes
+                    snapshot.icon = draft.icon
+                    snapshot.colour = draft.colour
+                    snapshot.modifiedAt = .now
+                    try await store.save(snapshot)
+                }
+            } else {
+                guard await beforeSwitch() else { return }
+                let preset = draft.inheritWorkspace
+                    ? Preset(name: workspace.presetName, configuration: workspace.configuration) : preferences.projectPreset
+                var snapshot = Workspace(name: name, isProject: true, preset: preset)
+                snapshot.notes = draft.notes
+                snapshot.icon = draft.icon
+                snapshot.colour = draft.colour
+                snapshot.assets = draft.assets
+                try await store.save(snapshot)
+                activate(snapshot)
+            }
+            await reloadProjects()
+        } catch { report("Project could not be saved", error) }
+    }
+
+    func duplicateProject(_ id: UUID) {
+        Task {
+            do {
+                let snapshot = id == workspace.id ? workspace : try await store.load(id)
+                let new = try await store.duplicate(snapshot, name: snapshot.name + " Copy")
+                await reloadProjects()
+                await openProject(new.id)
+            } catch { report("Project could not be duplicated", error) }
+        }
+    }
+
+    func deleteProject(_ id: UUID) {
+        guard confirm("Move project to the Trash?", "The managed project package will move to the Trash.", action: "Move to Trash") else { return }
+        Task {
+            if workspace.id == id { await openQuick() }
+            guard workspace.id != id else { return }
+            do {
+                try await store.trash(id)
+                preferences.recent.removeAll { $0 == id }
+                await reloadProjects()
+            } catch { report("Project could not be deleted", error) }
+        }
+    }
+
+    func selectProjectPackages() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [UTType(filenameExtension: ProjectStore.extensionName) ?? .package]
+        panel.allowsMultipleSelection = true
+        if panel.runModal() == .OK { Task { await importProjects(panel.urls) } }
+    }
+
+    private func importProjects(_ urls: [URL]) async {
+        for url in urls {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            do {
+                let imported = try await store.importPackage(url)
+                await reloadProjects()
+                await openProject(imported.id)
+            } catch { report("Project could not be imported", error) }
+        }
+    }
+
+    func exportProject(_ id: UUID) {
+        Task {
+            do {
+                let snapshot = id == workspace.id ? workspace : try await store.load(id)
+                let panel = NSSavePanel()
+                panel.allowedContentTypes = [UTType(filenameExtension: ProjectStore.extensionName) ?? .package]
+                panel.nameFieldStringValue = snapshot.name + ".svgproject"
+                guard panel.runModal() == .OK, let url = panel.url else { return }
+                try await store.exportPackage(snapshot, to: url)
+                lastExport = url
+                status = "Exported project package"
+            } catch { report("Project could not be exported", error) }
+        }
+    }
+
+    func exportAllProjects() {
+        let panel = NSOpenPanel()
+        panel.title = "Choose a Folder for Project Backups"
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        guard panel.runModal() == .OK, let folder = panel.url else { return }
+        Task {
+            let scoped = folder.startAccessingSecurityScopedResource()
+            defer { if scoped { folder.stopAccessingSecurityScopedResource() } }
+            var failures: [String] = []
+            var exported = 0
+            for project in projects {
+                do {
+                    let snapshot = project.id == workspace.id ? workspace : try await store.load(project.id)
+                    let base = FileNames.validComponent("\(snapshot.name) - 00000000.svgproject") ? snapshot.name : "Project"
+                    let name = "\(base) - \(project.id.uuidString.prefix(8)).svgproject"
+                    try await store.exportPackage(snapshot, to: folder.appending(path: name))
+                    exported += 1
+                } catch {
+                    failures.append(project.name + " · " + error.localizedDescription)
+                }
+            }
+            lastExport = folder
+            status = "Exported \(exported) project packages"
+            if !failures.isEmpty {
+                message = .init(title: "Some projects could not be exported", detail: failures.prefix(12).joined(separator: "\n"))
+            }
+        }
+    }
+
+    func transfer(_ assets: [SVGAsset], to destination: UUID?, moving: Bool) {
+        guard !assets.isEmpty, destination != workspace.id, !transitioning else { return }
+        Task {
+            transitioning = true
+            defer { transitioning = false }
+            let source = workspace
+            do {
+                var target = if let destination { try await store.load(destination) } else { quick }
+                var used = Set(target.assets.map { FileNames.folded($0.name) })
+                for var asset in assets {
+                    let effective = asset.configuration(in: source)
+                    if effective.plugins["prefixIds"] != nil {
+                        // A duplicated UUID changes generated prefixes. Freeze the original prefix.
+                        var frozen = effective
+                        if frozen.plugins["prefixIds"]?["prefix"] == nil {
+                            frozen.plugins["prefixIds"]?["prefix"] = .string("svg-" + asset.id.uuidString.lowercased())
+                        }
+                        asset.overrides = Overrides(replacingWith: frozen, presetName: asset.overrides.presetName ?? source.presetName)
+                    } else {
+                        asset.overrides = Overrides(replacingWith: effective, presetName: asset.overrides.presetName ?? source.presetName)
+                    }
+                    asset.id = UUID()
+                    asset.name = FileNames.unique(asset.name, excluding: &used)
+                    target.assets.append(asset)
+                }
+                target.modifiedAt = .now
+                if target.isProject { try await store.save(target) }
+                else {
+                    if preferences.restoreSession { try await store.saveSession(target) }
+                    quick = target
+                }
+                if moving {
+                    let ids = Set(assets.map(\.id))
+                    change("Move SVGs") { $0.assets.removeAll { ids.contains($0.id) } }
+                    invalidate(ids)
+                    selection.subtract(ids)
+                    saveTask?.cancel()
+                    _ = await persist(workspace, quiet: false)
+                }
+                await reloadProjects()
+                status = "\(moving ? "Moved" : "Copied") \(assets.count) SVGs to \(target.name)"
+            } catch { report("Assets could not be transferred", error) }
+        }
+    }
+
+    func shouldQuit() async -> Bool {
+        let active = workspace
+        let temp = active.isProject ? quick : active
+        guard preferences.restoreSession ||
+              !temp.assets.contains(where: \.hasUnexportedChanges) ||
+              confirm("Quit with unexported SVGs?", "Quick Workspace changes will be discarded when the app quits.", action: "Quit")
+        else { return false }
+        if active.isProject && !preferences.autosaveProjects && saveState != .saved &&
+            !confirm("Save project before quitting?", "The project has changes waiting to be saved.", action: "Save and Quit") {
+            return false
+        }
+        cancelProcessing()
+        saveTask?.cancel()
+        if active.isProject, !(await persist(active, quiet: true)) {
+            guard confirm("Quit with unsaved project changes?", "The latest project changes could not be saved.", action: "Quit") else {
+                queuePending()
+                return false
+            }
+        }
+        if preferences.restoreSession, !(await persist(temp, quiet: true)) {
+            return confirm("Quit without restoring the Quick Workspace?", "The temporary session could not be saved.", action: "Quit")
+        }
+        return true
+    }
+}

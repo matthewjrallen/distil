@@ -1,0 +1,18 @@
+# Verification
+
+## Run on the development Mac
+
+- Swift Package Manager compiled the app for a macOS 15 deployment target using the macOS 26.5 SDK. The host was Apple Silicon with macOS 27.0.1 and Command Line Tools.
+- All 20 Swift tests passed. The automated suite covers optimisation and every exposed plugin, setting mapping, cancellation, SVG parsing and XML changes, selection and mixed settings, Undo and Redo, stale-job rejection, Safe and Balanced document semantics and pixel comparisons of two fixtures, project creation and autosave, portable projects, interrupted saves, validation of a 512-asset project, ZIP archives and export conflicts.
+- SVGO's pinned Node build, browser bundle and JavaScriptCore matched on nine fixture/configuration combinations and rejected malformed markup. The JavaScriptCore comparison also succeeded with an ad hoc Hardened Runtime signature.
+- The Universal build contained both arm64 and x86_64 slices in the app and Sparkle. Deep code-sign verification, DMG mounting, the Applications shortcut, ZIP integrity and both SHA-256 sums were checked.
+- Launch Services opened the app and delivered fixture file URLs. The native workspace window remained open.
+- The pinned Sparkle tools generated and verified a signed ZIP enclosure and appcast using a disposable EdDSA key. The test used a local app copy and a deliberately invalid network destination.
+
+## Release checks still required
+
+- Run the checked-in Xcode scheme and GitHub Actions on a host with full Xcode.
+- Install the app from the DMG on clean Apple Silicon and Intel Macs with no development tools. Cover macOS 15 with the material fallback and macOS 26 or later with Liquid Glass.
+- Exercise Finder and Dock import, keyboard navigation, VoiceOver, Reduce Motion and Reduce Transparency, resizing, light and dark appearances, visual SVG comparisons, and grid responsiveness on a large project.
+- Validate complex artwork and accessibility after applying Safe and Balanced. The automated checks cover two rendered fixtures, representative document features and engine parity. Broader fidelity across renderers remains a manual release check.
+- Configure production signing and Pages. Test installation and a real Developer ID–signed update between two consecutive builds as described in [Release](Release.md). Verify that settings, presets, project manifests and original SVGs survive the update.

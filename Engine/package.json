@@ -1,0 +1,15 @@
+{
+  "name": "svg-optimiser-engine",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node parity.mjs"
+  },
+  "dependencies": {
+    "svgo": "4.1.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.1"
+  }
+}

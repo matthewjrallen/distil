@@ -1,0 +1,12 @@
+.DS_Store
+.build/
+DerivedData/
+build/
+dist/
+Engine/node_modules/
+*.xcuserstate
+xcuserdata/
+*.svgproject/
+*.p12
+*.p8
+*.key
