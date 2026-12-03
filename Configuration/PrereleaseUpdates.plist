@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>FeedURL</key><string>https://matthewallen.me/distil/prerelease/appcast.xml</string>
+    <key>PublicKey</key><string>da72aHp7qrlj+YqTHnc6j22AYX6/cWrnp6PySz53lQk=</string>
+    <key>SigningAccount</key><string>distil-prerelease</string>
+    <key>RepositoryURL</key><string>https://github.com/matthewjrallen/distil</string>
+</dict>
+</plist>

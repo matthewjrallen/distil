@@ -8,6 +8,7 @@
 - The Universal build contained both arm64 and x86_64 slices in the app and Sparkle. Deep code-sign verification, DMG mounting, the Applications shortcut, ZIP integrity and both SHA-256 sums were checked.
 - Launch Services opened the app and delivered fixture file URLs. The native workspace window remained open.
 - The pinned Sparkle tools generated and verified a signed ZIP enclosure and appcast using a disposable EdDSA key. The test used a local app copy and a deliberately invalid network destination.
+- Sparkle validated a signed feed and ZIP, installed an ad hoc–signed update, and relaunched the second build in an isolated two-build smoke test using a loopback server and a disposable signing key.
 
 ## Release checks still required
 

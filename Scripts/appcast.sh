@@ -22,6 +22,8 @@ run_tool() {
     shift
     if [ -n "${SPARKLE_PRIVATE_KEY:-}" ]; then
         printf '%s\n' "$SPARKLE_PRIVATE_KEY" | "$tools/$tool" --ed-key-file - "$@"
+    elif [ -n "${SPARKLE_KEY_ACCOUNT:-}" ]; then
+        "$tools/$tool" --account "$SPARKLE_KEY_ACCOUNT" "$@"
     else
         "$tools/$tool" "$@"
     fi

@@ -142,7 +142,11 @@ struct PreferencesView: View {
                     set: { updates.updater.automaticallyDownloadsUpdates = $0; updates.objectWillChange.send() }))
                     .disabled(!updates.updater.allowsAutomaticUpdates)
             } else {
-                Text("This build has no signed update feed configured.").foregroundStyle(.secondary)
+                Text("This build uses manual updates.").foregroundStyle(.secondary)
+                if let repo = Bundle.main.object(forInfoDictionaryKey: "ProjectRepositoryURL") as? String,
+                   let url = URL(string: repo), url.scheme == "https", url.host == "github.com" {
+                    Link("Open GitHub Releases", destination: url.appending(path: "releases"))
+                }
             }
             Button("Check for Updates…") { updates.check() }.disabled(!updates.canCheck)
             LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "Development")

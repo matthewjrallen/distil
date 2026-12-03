@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.2
+
+- Enabled automatic updates for GitHub prereleases using a signed Sparkle feed and signed update archives.
+- Added a link to GitHub Releases for builds that use manual updates.
+
 ## 0.2.1
 
 - Fixed a Swift compiler crash when building the workspace view picker with Xcode 26.6.

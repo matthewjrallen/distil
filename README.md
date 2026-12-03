@@ -38,6 +38,6 @@ The build and packaging scripts produce the Universal app, DMG, Sparkle ZIP and 
 
 ## Updates and support
 
-**Check for Updates** uses [Sparkle](https://sparkle-project.org/documentation/) when the build has a signed update feed and key configured. See [Release instructions](Docs/Release.md) for signing, GitHub Pages and the two-build update test. The app’s About panel shows the bundled SVGO version. The project and asset workflows run locally.
+GitHub prereleases starting with 0.2.2 use [Sparkle](https://sparkle-project.org/documentation/) for signed updates. If you have 0.2.1 or earlier, install the newer DMG from GitHub once. After that, choose **Distil › Check for Updates…** or manage automatic checks in **Settings › Updates**. The app’s About panel shows the bundled SVGO version. See [Release instructions](Docs/Release.md) for the signed prerelease workflow.
 
 Report reproducible problems via [GitHub Issues](https://github.com/matthewjrallen/distil/issues). Include the app and macOS versions, the preset or configuration and a minimal SVG that you have permission to share. See [Security](SECURITY.md) for private reports and [Third-party notices](THIRD_PARTY_NOTICES.md) for bundled dependencies.

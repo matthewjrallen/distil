@@ -6,8 +6,8 @@ output="${OUTPUT_DIR:-$root/dist}"
 mkdir -p "$output"
 output="$(cd "$output" && pwd)"
 app="$output/Distil.app"
-version="${APP_VERSION:-0.2.1}"
-build="${APP_BUILD:-3}"
+version="${APP_VERSION:-0.2.2}"
+build="${APP_BUILD:-4}"
 identifier="${APP_IDENTIFIER:-local.svgoptimiser}"
 identity="${DEVELOPER_ID:--}"
 source_repo="${PROJECT_REPOSITORY_URL:-$(git remote get-url origin 2>/dev/null || true)}"
@@ -65,6 +65,7 @@ if [[ -n "${SPARKLE_PUBLIC_KEY:-}" || -n "${SPARKLE_FEED:-}" ]]; then
     set_string SUPublicEDKey "$SPARKLE_PUBLIC_KEY"
     set_bool SUVerifyUpdateBeforeExtraction true
     set_bool SURequireSignedFeed true
+    /usr/libexec/PlistBuddy -c "Add :SUSignedFeedFailureExpirationInterval integer 0" "$plist"
     set_bool SUEnableAutomaticChecks true
 fi
 cp LICENSE "$stage/Contents/Resources/LICENSE.txt"

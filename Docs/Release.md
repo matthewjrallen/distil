@@ -4,7 +4,13 @@
 
 Run `Scripts/build.sh && Scripts/package.sh` on macOS with Xcode 26 or newer. Outputs are under `dist/`. The build uses `local.svgoptimiser` and ad hoc signing by default. The app can be used on the build Mac. Gatekeeper can restrict a downloaded ad hoc build. Public distribution requires a separately signed and notarised build.
 
-Sparkle starts only when the build has an HTTPS feed and a validly shaped public EdDSA key. Use the same bundle identifier and EdDSA key for both builds in any update test. The personal packaging path has not been validated for a Sparkle update.
+### Signed GitHub prereleases
+
+1. Run `Scripts/build-prerelease.sh` to build the Universal DMG and ZIP in `dist/` with the pinned HTTPS feed and public key in `Configuration/PrereleaseUpdates.plist`. Sparkle verifies the feed and archive before installing updates. The app continues to use the `local.svgoptimiser` identifier and ad hoc signing by default.
+2. Publish the verified DMG, ZIP and checksums as a GitHub prerelease. Use a strictly increasing build number and add a matching changelog entry.
+3. Run `Scripts/fetch-sparkle-tools.sh` once, then run `Scripts/publish-prerelease-feed.sh vVERSION` with the published tag. Keep the locally built ZIP in `dist/`. The script checks that the public ZIP matches the local ZIP, verifies its embedded update settings, then signs the appcast with the `distil-prerelease` login Keychain key and pushes it to `gh-pages`. GitHub Pages serves the feed over HTTPS at [the prerelease appcast](https://matthewallen.me/distil/prerelease/appcast.xml). Wait for the Pages deployment before testing the public feed.
+
+The private prerelease key stays in Keychain. Keep a protected backup of this key so subsequent builds can continue updating over the same feed. Users on 0.2.1 or earlier install 0.2.2 or later from the DMG once to establish the trust key and feed.
 
 ## Official builds
 
@@ -18,7 +24,7 @@ Sparkle starts only when the build has an HTTPS feed and a validly shaped public
 
 ## GitHub Actions
 
-Set the repository's Pages source to **GitHub Actions**. The Pages artifact contains `appcast.xml` and is intended for a dedicated project site. Configure a `production` environment with required reviewers and protect stable version tags. Leave `ENABLE_STABLE_RELEASES` disabled until the two-build test succeeds and publishing is authorised.
+For official releases, configure a **GitHub Actions** Pages deployment that also preserves the existing `prerelease/appcast.xml` URL before changing the Pages source from the `gh-pages` branch. The stable workflow currently prepares the stable `appcast.xml`. Configure a `production` environment with required reviewers and protect stable version tags. Leave `ENABLE_STABLE_RELEASES` disabled until the official two-build test succeeds and publishing is authorised.
 
 Set repository or environment variables `APP_IDENTIFIER`, `DEVELOPER_ID`, `SPARKLE_PUBLIC_KEY`, `SPARKLE_FEED`, `NOTARY_KEY_ID` and `NOTARY_ISSUER`. Configure secrets `DEVELOPER_CERTIFICATE` (base64 PKCS#12), `DEVELOPER_CERTIFICATE_PASSWORD`, `NOTARY_API_KEY` (base64 .p8) and `SPARKLE_PRIVATE_KEY` (exported EdDSA key). Keep all private keys outside the repository.
 
