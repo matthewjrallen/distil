@@ -1,24 +1,19 @@
-<?xml version="1.0" standalone="yes"?><!-- sparkle-sign-warning:
+<?xml version="1.0" encoding="utf-8" standalone="yes"?><!-- sparkle-sign-warning:
 IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
 --><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
     <channel>
         <title>Distil</title>
         <item>
-            <title>0.2.3</title>
-            <pubDate>Thu, 03 Dec 2026 13:20:52 +0000</pubDate>
-            <sparkle:version>5</sparkle:version>
-            <sparkle:shortVersionString>0.2.3</sparkle:shortVersionString>
+            <title>0.2.4</title>
+            <pubDate>Thu, 03 Dec 2026 13:32:35 +0000</pubDate>
+            <sparkle:version>6</sparkle:version>
+            <sparkle:shortVersionString>0.2.4</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
-            <description sparkle:format="markdown"><![CDATA[
-- Fixed horizontal scrolling for long SVG source lines.
-- The Optimised source view now refreshes when an inspector change finishes processing.
-- Remove Style Elements now applies matching static stylesheet rules to SVG elements before deleting the stylesheet.
-
-]]></description>
-            <enclosure url="https://github.com/matthewjrallen/distil/releases/download/v0.2.3/Distil-0.2.3.zip" length="4758531" type="application/octet-stream" sparkle:edSignature="Z6LgSCiukJw6ban+VWqMTRden3q2J2y0sKbVbUP1JuZ2yKB+9u7rj2vLr+258FtsGM/IbRipsPedoLo1EOPHCg=="></enclosure>
+            <description sparkle:format="markdown">- Source now opens on Optimised, so inspector changes are visible without switching versions. Choose Edited to edit the SVG source.</description>
+            <enclosure sparkle:edSignature="tebRTTM2PpsDWH8ZbYcA6C/BmV09rrwVxGFCJ/fgctPrt8PtlRmcDgIOrjekG88kLAn5SAvPrzpOiiHbmlsqDg==" url="https://github.com/matthewjrallen/distil/releases/download/v0.2.4/Distil-0.2.4.zip" length="4754147" type="application/octet-stream"></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: 8rQMfUkDd4RutK/xnWle17PYEDH+XfYMH1lp/1oD+AApfICq5vJ7l4wLEDzG2lwuRWcjVo1p0CNV1ipCwAXmDA==
-length: 1382
+edSignature: YH3F8P/8aF2OZ5T/bzuNtJXItKeX3YCnPeH8HRUXf7NE10B0h+vgwPKnqO7Ow3N2x7C1E1/3JRCP+fRZnloBAg==
+length: 1255
 -->
