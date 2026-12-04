@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0
+
+- Added **Canvas** in Detail and **Edit Canvas…** for bulk editing. Extend, fit, align, pad, or explicitly crop the viewBox independently of the artwork.
+- Added aspect ratio and Canvas presets, responsive or custom dimension attributes, and guided before-and-after previews with zoom and edge handles.
+- Canvas edits support Undo and Redo, independent reset, and project defaults. Optimisation preserves edited canvas geometry and warns about conflicting SVGO settings.
+
 ## 0.3.0
 
 - Added **Edit Paths** with direct element selection, a collapsible hierarchy, and native fill, stroke, and opacity controls.

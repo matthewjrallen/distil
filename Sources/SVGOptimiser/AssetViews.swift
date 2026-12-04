@@ -154,6 +154,7 @@ struct AssetActions: View {
         Button("Export…") { selectIfNeeded(); model.requestExport(.selection) }
         Divider()
         Button("Edit Properties…") { selectIfNeeded(); model.showingProperties = true }
+        Button("Edit Canvas…") { selectIfNeeded(); model.showingCanvas = true }
         Button("Rename…") { selectIfNeeded(); model.showingRename = true }
         Button("Save as New Project…") { model.startProject(from: affected, inherit: true) }
         if model.workspace.isProject || !model.projects.isEmpty {

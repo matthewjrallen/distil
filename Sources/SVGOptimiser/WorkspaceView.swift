@@ -35,8 +35,8 @@ struct WorkspaceView: View {
         .navigationSplitViewStyle(.balanced)
         .navigationTitle("Distil")
         .inspector(isPresented: Binding(
-            get: { model.preferences.inspector && !model.editingPaths },
-            set: { if !model.editingPaths { model.preferences.inspector = $0 } }
+            get: { model.preferences.inspector && !model.showingDetailEditor },
+            set: { if !model.showingDetailEditor { model.preferences.inspector = $0 } }
         )) {
             OptimisationInspector(model: model).inspectorColumnWidth(min: 245, ideal: 277, max: 350)
         }
@@ -54,6 +54,10 @@ struct WorkspaceView: View {
         .sheet(isPresented: $model.showExport) { ExportSheet(model: model) }
         .sheet(isPresented: $model.showingRename) { RenameSheet(model: model, assets: model.selected) }
         .sheet(isPresented: $model.showingProperties) { PropertySheet(model: model, assets: model.selected) }
+        .sheet(isPresented: $model.showingCanvas) {
+            CanvasEditor(model: model, assets: model.selected) { model.showingCanvas = false }
+                .frame(minWidth: 730, idealWidth: 850, minHeight: 530, idealHeight: 620)
+        }
         .sheet(isPresented: $model.maximisePreview) {
             if let asset = model.focused {
                 VStack(spacing: 10) {
@@ -363,7 +367,7 @@ struct WorkspaceView: View {
             } label: { Label("Workspace Actions", systemImage: "ellipsis.circle") }
             Button { model.preferences.inspector.toggle() } label: {
                 Label("Inspector", systemImage: "sidebar.trailing")
-            }.help("Toggle optimisation inspector").disabled(model.editingPaths)
+            }.help("Toggle optimisation inspector").disabled(model.showingDetailEditor)
         }
     }
 }

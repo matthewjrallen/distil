@@ -146,6 +146,30 @@ struct PathEditorPreview: NSViewRepresentable {
             }
         }
 
+        func artworkBounds(in data: Data, viewBox: SVGCanvas.Box?) async throws -> SVGCanvas.Artwork {
+            let deadline = ContinuousClock.now + .seconds(5)
+            while !ready {
+                guard ContinuousClock.now < deadline else { throw SVGError.message("The SVG bounds renderer did not start.") }
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            guard let view else { throw SVGError.message("The SVG bounds renderer closed.") }
+            let source = try await Task.detached(priority: .userInitiated) {
+                var input = data
+                if let box = viewBox {
+                    let attrs = SVGCanvas.Attributes(viewBox: box.viewBox, width: SVGCanvas.number(box.width),
+                                                     height: SVGCanvas.number(box.height))
+                    input = try SVGCanvas.replacing(attrs, in: data)
+                }
+                return String(decoding: try SVGDocument.previewBytes(input), as: UTF8.self)
+            }.value
+            try Task.checkCancellation()
+            let result = try await view.callAsyncJavaScript(
+                "return distilPaths.measure(source);", arguments: ["source": source], in: nil, contentWorld: Self.world
+            )
+            guard let json = result as? String else { throw SVGError.message("Artwork bounds are unavailable.") }
+            return try JSONDecoder().decode(SVGCanvas.Artwork.self, from: Data(json.utf8))
+        }
+
         func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
                      decisionHandler: @escaping @MainActor (WKNavigationActionPolicy) -> Void) {
             let allowed = !ready && action.targetFrame?.isMainFrame == true && action.request.url?.absoluteString == "about:blank"

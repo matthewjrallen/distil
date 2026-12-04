@@ -119,6 +119,7 @@ public actor ProjectStore {
         var layout: String?
         var exportDirectory: String?
         var exportSuffix: String?
+        var canvasDefaults: SVGCanvas.Request?
         var assets: [Record]
 
         struct Record: Codable {
@@ -128,6 +129,7 @@ public actor ProjectStore {
             var original: String
             var edited: String?
             var elementEdits: SVGElementEditing.History?
+            var canvasEdit: SVGCanvas.State?
             var optimised: String?
             var optimisedWith: Optimisation?
             var engineVersion: String?
@@ -189,6 +191,7 @@ public actor ProjectStore {
                 original: saveBlob(asset.original, hash: asset.fingerprint),
                 edited: asset.edited.map { try saveBlob($0) },
                 elementEdits: asset.elementEdits.editedElements.isEmpty ? nil : asset.elementEdits,
+                canvasEdit: asset.canvasEdit,
                 optimised: asset.optimised.map { try saveBlob($0.data) },
                 optimisedWith: asset.optimised?.configuration, engineVersion: asset.optimised?.engineVersion,
                 overrides: asset.overrides, sourcePath: portable ? nil : asset.sourcePath,
@@ -201,7 +204,7 @@ public actor ProjectStore {
             notes: workspace.notes, icon: workspace.icon, colour: workspace.colour, createdAt: workspace.createdAt,
             modifiedAt: workspace.modifiedAt, configuration: workspace.configuration, presetName: workspace.presetName,
             layout: workspace.layout, exportDirectory: portable ? nil : workspace.exportDirectory,
-            exportSuffix: workspace.exportSuffix, assets: records)
+            exportSuffix: workspace.exportSuffix, canvasDefaults: workspace.canvasDefaults, assets: records)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let encoded = try encoder.encode(manifest)
@@ -264,6 +267,7 @@ public actor ProjectStore {
         workspace.layout = record.layout
         workspace.exportDirectory = portable ? nil : record.exportDirectory
         workspace.exportSuffix = record.exportSuffix
+        workspace.canvasDefaults = record.canvasDefaults
         workspace.assets = try record.assets.map { item in
             guard FileNames.valid(item.name), FileNames.valid(item.originalName),
                   item.relativeDirectory.allSatisfy(FileNames.validComponent)
@@ -278,6 +282,7 @@ public actor ProjectStore {
             asset.name = item.name
             asset.edited = edited
             asset.elementEdits = item.elementEdits ?? SVGElementEditing.History()
+            asset.canvasEdit = item.canvasEdit
             if let hash = item.optimised, let config = item.optimisedWith, let version = item.engineVersion {
                 try config.validate()
                 asset.optimised = .init(data: try loadBlob(hash), configuration: config, engineVersion: version)

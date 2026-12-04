@@ -46,6 +46,7 @@ final class Preferences {
     var defaultPreset: Preset = .balanced { didSet { store(defaultPreset, key: "defaultPreset") } }
     var projectPreset: Preset = .balanced { didSet { store(projectPreset, key: "projectPreset") } }
     var customPresets: [Preset] = [] { didSet { store(PresetLibrary(presets: customPresets), key: "presets") } }
+    var canvasPresets: [SVGCanvas.Preset] = [] { didSet { store(canvasPresets, key: "canvasPresets") } }
 
     init(storage: UserDefaults? = .standard) {
         self.storage = storage
@@ -82,6 +83,7 @@ final class Preferences {
         recent = (storage.stringArray(forKey: "recent") ?? []).compactMap(UUID.init(uuidString:))
         defaultPreset = load(Preset.self, key: "defaultPreset") ?? .balanced
         projectPreset = load(Preset.self, key: "projectPreset") ?? .balanced
+        canvasPresets = load([SVGCanvas.Preset].self, key: "canvasPresets") ?? []
         if let library = load(PresetLibrary.self, key: "presets"), let presets = try? library.upgradedPresets() {
             customPresets = presets.filter { preset in !Preset.builtIn.contains(where: { $0.id == preset.id }) }
             if library.version < PresetLibrary.currentVersion {

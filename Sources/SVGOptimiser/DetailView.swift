@@ -7,7 +7,8 @@ struct AssetDetail: View {
     let model: WorkspaceModel
 
     enum Mode: String, CaseIterable, Identifiable {
-        case original = "Original", edited = "Edited", optimised = "Optimised", edit = "Edit Paths", compare = "Compare", source = "Source", diff = "Diff"
+        case original = "Original", edited = "Edited", optimised = "Optimised", edit = "Edit Paths", canvas = "Canvas"
+        case compare = "Compare", source = "Source", diff = "Diff"
         var id: Self { self }
     }
 
@@ -37,12 +38,13 @@ struct AssetDetail: View {
             if mode == .source { sourcePanel }
             else if mode == .diff { differencePanel }
             else if mode == .edit { PathEditor(asset: asset, model: model).id(asset.id) }
+            else if mode == .canvas { CanvasEditor(model: model, assets: [asset]).id(asset.id) }
             else { previewPanel }
         }
         .onChange(of: asset.id, initial: true) { resetDraft() }
         .onChange(of: asset.working) { resetDraft() }
-        .onChange(of: mode, initial: true) { model.editingPaths = mode == .edit }
-        .onDisappear { model.editingPaths = false }
+        .onChange(of: mode, initial: true) { model.showingDetailEditor = mode == .edit || mode == .canvas }
+        .onDisappear { model.showingDetailEditor = false }
         .task(id: asset.id) {
             let data = asset.original
             let dimensions = await Task.detached { (try? SVGDocument.inspect(data).dimensions) ?? "—" }.value

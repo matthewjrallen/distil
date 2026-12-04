@@ -28,6 +28,19 @@ Use the appearance controls to set fill, stroke, stroke width, and opacity. Choo
 
 Distil edits the working SVG and automatically updates its optimised version when automatic optimisation is enabled. Use **Undo** and **Redo**, or reset selected appearance edits or all Path Editor edits from the actions menu. Projects save the edits and their reset values. Replacing the markup through the Source editor starts a new appearance-edit history for that SVG.
 
+## Edit the canvas
+
+Open **Canvas** in Detail, or select files in Grid or List and choose **Edit Canvas…** from the context menu. Review the **Before** and **After** previews and inspect the viewBox, outer width and height attributes, and measured artwork bounds. Use the Guides menu, Fit, zoom, and drag to inspect the proposed viewport. In Custom or Crop mode, drag an edge handle or enter the dimensions and origin directly.
+
+- **Square an icon.** Choose **Extend Canvas**, **1:1 · Square**, and **Centre**. A `0 0 240 120` viewBox becomes `0 -60 240 240`. On a batch, **Individual Proportions** extends each SVG from its own starting canvas.
+- **Add space around artwork.** Choose **Fit to Artwork** and set padding, or use **Square with 10% padding** to pad each existing canvas and extend it to a square. Percentage padding uses the reference width for left and right and its height for top and bottom.
+- **Set a shared size.** Choose **Common Dimensions**, enter a width and height, and review each file’s proposed canvas. Increase the size if a file cannot fit. **Crop Canvas** explicitly changes what is visible and keeps the SVG elements.
+- **Keep an SVG responsive.** Choose **Responsive** to keep the viewBox and omit fixed width and height. **Match Canvas**, **Preserve Existing**, and **Custom** control the root attributes. If SVGO has a conflicting dimension setting, the edited file is available immediately and optimisation can resume after you resolve the warning.
+
+Each file keeps the canvas that was present before its first Canvas edit. Reapplying padding or a ratio uses that starting canvas. **Reset Canvas** restores it, and **Restore Imported Canvas** restores the imported root viewport attributes. Both preserve path and colour edits. Use **Canvas Presets** to save reusable settings or set a default for the current project.
+
+Artwork bounds include transformed shapes and stroke extents. Clipping, masking, stroke joins, and transformed envelopes can leave conservative margins. Filters, markers, reference instances, text, animations, relative geometry, and blocked external resources can make automatic fitting unavailable. In those cases, use the starting canvas or review an explicit viewBox manually. Preview guides and handles are editor overlays.
+
 ## Projects
 
 Use **New Project** for an empty collection or **Save as Project** to retain a Quick Workspace. The sidebar opens, duplicates, renames and exports projects. Asset context menus let you copy or move files between collections. Projects autosave their imported bytes, edits, optimised output, settings and engine version.

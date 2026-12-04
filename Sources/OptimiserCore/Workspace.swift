@@ -34,6 +34,7 @@ public struct SVGAsset: Identifiable, Equatable, Sendable {
     public let original: Data
     public var edited: Data?
     public var elementEdits = SVGElementEditing.History()
+    public var canvasEdit: SVGCanvas.State?
     public var optimised: OptimisedSVG?
     public var overrides = Overrides()
     public var tags: [String] = []
@@ -101,6 +102,7 @@ public struct Workspace: Identifiable, Equatable, Sendable {
     public var layout: String?
     public var exportDirectory: String?
     public var exportSuffix: String?
+    public var canvasDefaults: SVGCanvas.Request?
 
     public init(id: UUID = UUID(), name: String = "Quick Workspace", isProject: Bool = false,
                 preset: Preset = .balanced) {

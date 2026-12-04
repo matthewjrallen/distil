@@ -173,6 +173,7 @@ struct OptimisationInspector: View {
                 }
             }
             Button("Edit SVG Properties…") { model.showingProperties = true }
+            Button("Edit Canvas…") { model.showingCanvas = true }
             Button("Rename…") { model.showingRename = true }
             TextField("Tags, separated by commas", text: $tags).onSubmit { model.assignTags(tags) }
             Button("Set Tags") { model.assignTags(tags) }

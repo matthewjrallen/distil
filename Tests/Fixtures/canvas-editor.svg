@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80" viewBox="-20 -10 120 80">
+  <defs>
+    <linearGradient id="paint"><stop stop-color="#44e"/><stop offset="1" stop-color="#efe"/></linearGradient>
+    <clipPath id="clip"><rect width="6" height="6"/></clipPath>
+    <mask id="mask"><rect width="50" height="50" fill="white"/></mask>
+    <filter id="blur"><feGaussianBlur stdDeviation="5"/></filter>
+  </defs>
+  <g transform="translate(20 20) scale(2)">
+    <rect id="art" x="2" y="3" width="10" height="8" fill="url(#paint)" stroke="#112233" stroke-width="2"/>
+  </g>
+</svg>

@@ -250,24 +250,139 @@ enum PathEditorScript {
         }, {passive:false});
         new ResizeObserver(size).observe(document.body);
 
+        function install(source) {
+            root = new DOMParser().parseFromString(source, 'image/svg+xml').documentElement;
+            if (root.localName !== 'svg' || root.namespaceURI !== ns) throw Error('Invalid SVG');
+            const obscured = root.querySelector('animate, animateMotion, animateTransform, animateColor, set, foreignObject');
+            scrub(root);
+            mount.replaceChildren(root);
+            return obscured;
+        }
+
+        function measure(source) {
+            const obscured = install(source);
+            stage.style.width = '480px';
+            stage.style.height = '360px';
+            mount.style.height = '100%';
+            const unsupported = message => JSON.stringify({box:null, message});
+            if (obscured) return unsupported('Animated SVG or embedded HTML can change the artwork bounds. Use the starting canvas or define a viewBox manually.');
+            // Geometry tied to a viewport can move when its viewBox changes.
+            const relative = /(?:%|[0-9](?:em|rem|ex|ch|vw|vh|vmin|vmax)\b)/i;
+            const geometryNames = new Set(['x','y','x1','x2','y1','y2','width','height','rx','ry','r','cx','cy','stroke-width']);
+            const cssGeometry = /(?:^|[;{])\s*(?:x|y|x1|x2|y1|y2|width|height|rx|ry|r|cx|cy|stroke-width|transform)\s*:[^;}]*?(?:%|[0-9](?:em|rem|ex|ch|vw|vh|vmin|vmax)\b)/i;
+            if (Array.from(root.querySelectorAll('style')).some(style =>
+                cssGeometry.test(style.textContent) || /@(?:media|container|import)\b/i.test(style.textContent))) {
+                return unsupported('Responsive stylesheet geometry can change with the viewport. Automatic artwork fitting is unavailable.');
+            }
+            const envelope = [Infinity, Infinity, -Infinity, -Infinity];
+            let conservative = false;
+            let coarseClipping = false;
+            let reason;
+            const inverse = root.getScreenCTM()?.inverse();
+            if (!inverse || !Number.isFinite(inverse.a)) return unsupported('The SVG root transform cannot be measured.');
+            const todo = [root];
+            while (todo.length && !reason) {
+                const element = todo.pop();
+                const kind = element.localName;
+                if (['defs','clipPath','mask','marker','pattern','linearGradient','radialGradient','filter',
+                     'symbol','style','title','desc','metadata'].includes(kind)) continue;
+                const style = getComputedStyle(element);
+                if (style.display === 'none' || Number(style.opacity) === 0) continue;
+                const applied = key => {
+                    const value = style.getPropertyValue(key);
+                    return value && value !== 'none';
+                };
+                if (['filter','marker-start','marker-mid','marker-end'].some(applied)) {
+                    reason = 'Filter effects and markers can extend beyond the measured geometry. Automatic artwork fitting is unavailable.';
+                    break;
+                }
+                if (element !== root && (Array.from(element.attributes).some(attribute =>
+                    geometryNames.has(attribute.localName) && relative.test(attribute.value)) ||
+                    cssGeometry.test(element.getAttribute('style') || ''))) {
+                    reason = 'Relative geometry can move when the viewBox changes. Automatic artwork fitting is unavailable.';
+                    break;
+                }
+                if (applied('clip-path') || applied('mask-image') ||
+                    (kind === 'svg' && element !== root && style.overflow !== 'visible')) coarseClipping = true;
+                if (containers.has(kind)) {
+                    for (const child of element.children) todo.push(child);
+                    continue;
+                }
+                if (style.visibility !== 'visible') continue;
+                if (!(shapes.has(kind) || kind === 'image')) {
+                    reason = kind === 'use' || kind === 'text'
+                        ? 'Referenced artwork and text can have renderer-dependent extents. Automatic artwork fitting is unavailable.'
+                        : 'Some SVG elements cannot be bounded safely. Use the starting canvas or define a viewBox manually.';
+                    break;
+                }
+                if (kind === 'image' && !element.getAttribute('href') && !element.getAttributeNS('http://www.w3.org/1999/xlink','href')) {
+                    reason = 'The embedded image could not be measured. Automatic artwork fitting is unavailable.';
+                    break;
+                }
+                const hasStroke = kind !== 'image' && style.stroke !== 'none' && Number(style.strokeOpacity) > 0;
+                const hasFill = kind !== 'line' && style.fill !== 'none' && Number(style.fillOpacity) > 0;
+                if (kind !== 'image' && !hasStroke && !hasFill) continue;
+                let outset = 0;
+                if (hasStroke) {
+                    if (style.vectorEffect === 'non-scaling-stroke' || !/^(?:[0-9.]+)(?:px)?$/.test(style.strokeWidth)) {
+                        reason = 'A non-scaling or relative stroke could change its bounds when the viewport changes.';
+                        break;
+                    }
+                    let multiplier = style.strokeLinecap === 'square' ? Math.SQRT2 : 1;
+                    if (['path','polyline','polygon'].includes(kind) && style.strokeLinejoin.startsWith('miter')) {
+                        multiplier = Math.max(multiplier, Number(style.strokeMiterlimit));
+                    }
+                    outset = parseFloat(style.strokeWidth) * multiplier / 2;
+                    if (multiplier > 1) conservative = true;
+                }
+                try {
+                    const box = element.getBBox();
+                    const matrix = inverse.multiply(element.getScreenCTM());
+                    if (Math.abs(matrix.b) > 1e-10 || Math.abs(matrix.c) > 1e-10) conservative = true;
+                    for (const x of [box.x - outset, box.x + box.width + outset]) {
+                        for (const y of [box.y - outset, box.y + box.height + outset]) {
+                            const point = new DOMPoint(x, y).matrixTransform(matrix);
+                            envelope[0] = Math.min(envelope[0], point.x);
+                            envelope[1] = Math.min(envelope[1], point.y);
+                            envelope[2] = Math.max(envelope[2], point.x);
+                            envelope[3] = Math.max(envelope[3], point.y);
+                        }
+                    }
+                } catch {
+                    reason = 'Some geometry could not be measured. Automatic artwork fitting is unavailable.';
+                }
+            }
+            if (reason) return unsupported(reason);
+            const [x,y,right,bottom] = envelope;
+            if (!envelope.every(Number.isFinite) || right <= x || bottom <= y) {
+                return unsupported('The SVG has no measurable painted area.');
+            }
+            // Round outwards only, to avoid clipping at a fractional renderer boundary.
+            const step = 1e6;
+            const left = Math.floor(x * step) / step, top = Math.floor(y * step) / step;
+            const width = Math.ceil(right * step) / step - left, height = Math.ceil(bottom * step) / step - top;
+            if (![left,top,width,height].every(Number.isFinite)) return unsupported('Artwork bounds exceed the supported numeric range.');
+            const message = coarseClipping
+                ? 'Bounds contain the underlying artwork before clipping or masking, so fitting may leave extra space.'
+                : conservative ? 'Bounds include a conservative margin for transforms or stroke joins.' : null;
+            return JSON.stringify({box:{x:left,y:top,width,height},message});
+        }
+
         globalThis.distilPaths = {
             load(source, revision) {
-                root = new DOMParser().parseFromString(source, 'image/svg+xml').documentElement;
-                if (root.localName !== 'svg' || root.namespaceURI !== ns) throw Error('Invalid SVG');
+                install(source);
                 token = revision;
                 nodes = new Map();
                 ids = new WeakMap();
                 hexColours.clear();
                 hover = null;
                 index(root);
-                scrub(root);
                 const box = root.viewBox.baseVal;
                 const width = root.width.baseVal.value, height = root.height.baseVal.value;
                 const hasSize = root.hasAttribute('width') && root.hasAttribute('height') &&
                     ![root.width.baseVal.unitType, root.height.baseVal.unitType].includes(2) && width > 0 && height > 0;
                 const ratio = hasSize ? width / height : box.width > 0 && box.height > 0 ? box.width / box.height : 1;
                 aspect = Math.min(1000, Math.max(0.001, ratio));
-                mount.replaceChildren(root);
                 for (const style of root.querySelectorAll('style')) if (style.sheet) markRules(style.sheet.cssRules);
                 for (const element of [root, ...root.querySelectorAll('[style]')]) {
                     if (element.hasAttribute('style')) markers(element.style, 'inline');
@@ -275,6 +390,7 @@ enum PathEditorScript {
                 size();
                 return JSON.stringify(snapshot());
             },
+            measure,
             update(ids, nextZoom, reset) {
                 selected = new Set(ids);
                 zoom = nextZoom;
