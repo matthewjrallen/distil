@@ -6,6 +6,7 @@ enum CanvasEditAction: Equatable, Sendable {
     case reset
     case restoreImported
     case makeResponsive
+    case centreArtwork
 }
 
 struct CanvasFileChange: Sendable {
@@ -45,7 +46,7 @@ final class CanvasEditSession {
         let measureAll: Bool
         if case .adjust(let request) = action {
             measureAll = request.mode != .extend || request.reference == .artwork || request.sizing == .common
-        } else { measureAll = false }
+        } else { measureAll = action == .centreArtwork }
         for asset in assets {
             try Task.checkCancellation()
             reviews.append(await reviewFile(asset, action: action, measure: measureAll || asset.id == focused,
@@ -121,7 +122,25 @@ final class CanvasEditSession {
             state = attributes == current.attributes && asset.canvasEdit == nil ? nil : .init(baseline: baseline, request: request)
             warnings = current.hasInlineViewportSize ? ["Inline CSS on the SVG root may still set a fixed viewport size."] : []
             confirmation = false
-        case .adjust(let request):
+        case .adjust, .centreArtwork:
+            let request: SVGCanvas.Request
+            if case .adjust(let settings) = action {
+                request = settings
+            } else {
+                guard let bounds = artwork.box, let size = current.attributes.box ?? artwork.box else {
+                    throw SVGError.message(artwork.message ?? "Artwork bounds are unavailable for centring.")
+                }
+                guard size.width >= bounds.width, size.height >= bounds.height else {
+                    throw SVGError.message("The artwork is larger than this canvas. Choose Fit to Artwork or increase the canvas size.")
+                }
+                var centred = SVGCanvas.Request()
+                centred.mode = .custom
+                centred.reference = .artwork
+                centred.width = size.width
+                centred.height = size.height
+                centred.dimensionMode = .preserve
+                request = centred
+            }
             let plan = try SVGCanvas.plan(request, current: current, baseline: baseline, original: original.attributes,
                                          artwork: artwork, prefersResponsive: prefersResponsive)
             attributes = plan.attributes

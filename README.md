@@ -34,6 +34,7 @@ Open **Canvas** in Detail, or select files in Grid or List and choose **Edit Can
 
 - **Square an icon.** Choose **Extend Canvas**, **1:1 · Square**, and **Centre**. A `0 0 240 120` viewBox becomes `0 -60 240 240`. On a batch, **Individual Proportions** extends each SVG from its own starting canvas.
 - **Add space around artwork.** Choose **Fit to Artwork** and set padding, or use **Square with 10% padding** to pad each existing canvas and extend it to a square. Percentage padding uses the reference width for left and right and its height for top and bottom.
+- **Centre uneven artwork.** Choose **Centre Artwork** from Quick Actions to recalculate the origin and keep the current canvas dimensions. Fit to Artwork can provide a larger canvas if the geometry extends beyond the current one.
 - **Set a shared size.** Choose **Common Dimensions**, enter a width and height, and review each file’s proposed canvas. Increase the size if a file cannot fit. **Crop Canvas** explicitly changes what is visible and keeps the SVG elements.
 - **Keep an SVG responsive.** Choose **Responsive** to keep the viewBox and omit fixed width and height. **Match Canvas**, **Preserve Existing**, and **Custom** control the root attributes. If SVGO has a conflicting dimension setting, the edited file is available immediately and optimisation can resume after you resolve the warning.
 

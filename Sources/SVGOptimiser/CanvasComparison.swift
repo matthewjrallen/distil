@@ -81,7 +81,7 @@ struct CanvasComparison: View {
     private func artwork(_ data: Data, box: SVGCanvas.Box, size: CGSize, allowingResize: Bool) -> some View {
         let current = imageInput.beforeBox
         let proposed = imageInput.afterBox
-        let art = showsArtwork ? review.artwork.box : nil
+        let art = review.artwork.box
         let world = [current, proposed, art].compactMap { $0 }.reduce(box) { $0.union($1) }
         let translation = CGSize(width: pan.width + panPreview.width, height: pan.height + panPreview.height)
         let transform = Projection(world: world.isValid ? world : box, size: size, zoom: zoom, pan: translation)
@@ -96,7 +96,7 @@ struct CanvasComparison: View {
                     if let current { outline(transform.rect(current), in: context, color: .secondary, dash: [3, 3]) }
                     if let proposed { outline(transform.rect(proposed), in: context, color: .accentColor, dash: [6, 3]) }
                 }
-                if let art { outline(transform.rect(art), in: context, color: .orange, dash: [2, 3]) }
+                if showsArtwork, let art { outline(transform.rect(art), in: context, color: .orange, dash: [2, 3]) }
                 if centres {
                     let bounds = transform.rect(proposed ?? box)
                     var path = Path()
@@ -163,7 +163,8 @@ struct CanvasComparison: View {
         var scale: Double {
             let horizontal = max(1, size.width - 28) / world.width
             let vertical = max(1, size.height - 28) / world.height
-            return min(horizontal, vertical) * zoom
+            let fitted = min(horizontal, vertical) * zoom
+            return fitted.isFinite && fitted > 0 ? fitted : 1
         }
 
         func rect(_ box: SVGCanvas.Box) -> CGRect {

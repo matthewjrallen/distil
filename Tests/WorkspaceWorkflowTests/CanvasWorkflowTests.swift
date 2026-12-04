@@ -124,6 +124,17 @@ struct CanvasWorkflowTests {
         #expect(try SVGCanvas.inspect(output).attributes.explicitBox?.ratio == 1)
     }
 
+    @Test func centreArtworkKeepsTheCurrentCanvasSizeAndRootDimensions() throws {
+        let asset = SVGAsset(name: "Art.svg", data: try fixture())
+        let info = try SVGCanvas.inspect(asset.working)
+        let art = SVGCanvas.Artwork(box: .init(x: 22, y: 24, width: 24, height: 20))
+        let result = try CanvasEditSession.prepare(asset, action: .centreArtwork, current: info, original: info,
+                                                   baseline: info.attributes, artwork: art, prefersResponsive: false)
+        let proposed = try #require(result.proposed)
+        #expect(proposed.viewBox == "-26 -6 120 80")
+        #expect(proposed.width == info.attributes.width && proposed.height == info.attributes.height)
+    }
+
     @Test func reusablePresetsPersistAndPreviewUsesOneCoordinateScale() throws {
         let suite = "Distil.CanvasTests.\(UUID())"
         let defaults = try #require(UserDefaults(suiteName: suite))

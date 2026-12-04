@@ -3,7 +3,10 @@ import SwiftUI
 
 struct CanvasEditor: View {
     typealias Request = SVGCanvas.Request
-    private enum Special: Equatable { case reset, imported, responsive }
+    private enum Special: String, Equatable {
+        case reset = "Reset to starting canvas", imported = "Restore imported canvas"
+        case responsive = "Remove fixed dimensions", centred = "Centre artwork within the current canvas"
+    }
     private struct AssetInput: Equatable {
         let id: UUID
         let working: Data
@@ -205,10 +208,7 @@ struct CanvasEditor: View {
     private var quickActions: some View {
         Menu("Quick Actions") {
             Button("Make Square") { use(.extend, aspect: .square, reference: .canvas) }
-            Button("Centre Artwork") {
-                use(.fit, aspect: .original, reference: .artwork)
-                draft.request.alignment = .centre
-            }
+            Button("Centre Artwork") { special = .centred }
             Button("Fit to Artwork") { use(.fit, aspect: .natural, reference: .artwork) }
             Button("Remove Fixed Dimensions") { special = .responsive }
             Divider()
@@ -359,8 +359,7 @@ struct CanvasEditor: View {
                 Text("\(failures) \(failures == 1 ? "file needs" : "files need") a different canvas")
                     .foregroundStyle(.orange).lineLimit(1)
             } else if let special {
-                Text(special == .reset ? "Reset to starting canvas" : special == .imported ? "Restore imported canvas" : "Remove fixed dimensions")
-                    .foregroundStyle(.secondary)
+                Text(special.rawValue).foregroundStyle(.secondary)
             }
             Spacer()
             if onApplied != nil { Button("Cancel") { onApplied?() }.keyboardShortcut(.cancelAction) }
@@ -388,6 +387,7 @@ struct CanvasEditor: View {
             case .reset: action = .reset
             case .imported: action = .restoreImported
             case .responsive: action = .makeResponsive
+            case .centred: action = .centreArtwork
             case nil: action = .adjust(try snapshot.draft.validated())
             }
             let results = try await session.review(action: action, assets: assets, focused: snapshot.focused,
