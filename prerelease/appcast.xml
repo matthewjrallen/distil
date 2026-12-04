@@ -4,22 +4,20 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <channel>
         <title>Distil</title>
         <item>
-            <title>0.5.0</title>
-            <pubDate>Fri, 04 Dec 2026 12:21:41 +0000</pubDate>
-            <sparkle:version>9</sparkle:version>
-            <sparkle:shortVersionString>0.5.0</sparkle:shortVersionString>
+            <title>0.6.0</title>
+            <pubDate>Fri, 04 Dec 2026 14:07:17 +0000</pubDate>
+            <sparkle:version>10</sparkle:version>
+            <sparkle:shortVersionString>0.6.0</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
             <description sparkle:format="markdown"><![CDATA[
-- Edit canvas and artwork dimensions independently in SVG user units. Each aspect ratio lock captures the current ratio and works per file in a selection.
-- Centre, align, scale, fit or fill artwork, and fit or square the canvas. The live preview shows original and current dimensions, optional guides and clipping warnings.
-- Reset to the exact imported SVG and re-optimise with current settings. Reset the canvas, artwork size, artwork position, colours or file optimisation settings individually.
-- Bulk sizing and resets are undoable as one action. Saved projects and restored Quick Workspaces retain sizing preferences and artwork transforms.
+- Duplicate one or more SVGs in Grid or List with Command-D, the Edit menu, or the asset menu. Distil assigns unique filenames, selects the copies and scrolls them into view.
+- Copies retain the imported, edited and optimised SVGs, along with colour history, canvas and artwork edits, optimisation overrides and tags. Undo and Redo work on the whole selection.
 
 ]]></description>
-            <enclosure url="https://github.com/matthewjrallen/distil/releases/download/v0.5.0/Distil-0.5.0.zip" length="6296302" type="application/octet-stream" sparkle:edSignature="oE22dV3NyO5oMIUr7eYMcRSLIIiyN4qE+u3h1y9sIr1Hz5qM/0giEzNTavNqV612EuqCtSbUdiKPPuS9E5SCBg=="></enclosure>
+            <enclosure url="https://github.com/matthewjrallen/distil/releases/download/v0.6.0/Distil-0.6.0.zip" length="6355451" type="application/octet-stream" sparkle:edSignature="SiY3epHif6jiS9iFXlrz3QJS7rEYyjhxdqzSnmUEtwRWHPPj9KNuxTelwBhgXEphTniU0pui6bdoHgRhqfEfAw=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: JlFEozvuOMUffU8I/ySL8O/UEJAM/bHYw21ZVY+8y244TbnepeYMov7ZzrW/oe3AvtxZ2I4Y74volCC+uLxMAg==
-length: 1769
+edSignature: injgCrXxfiPDkfKFWFjHarMU9wDy1wQygflk4WX1tx/O6NY7+Uusp2Tb4xXKTypUM+2MSjvTGiuP5PnqNcpqDw==
+length: 1483
 -->
