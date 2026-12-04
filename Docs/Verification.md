@@ -1,5 +1,11 @@
 # Verification
 
+## Distil 0.7.0
+
+- All 79 Swift tests passed on the Apple Silicon development Mac. The new cases cover preset drafts and factory restoration, default migration and deletion, project snapshots, native tooltip text and interaction, bulk class policy, and manual class removal with Undo, Redo and reset.
+- WebKit rendered the original and the optimised class-dependent fixture pixel for pixel after static styles were inlined and class attributes were removed. Separate tests checked that dynamic CSS stays intact when inlining is declined.
+- The 15 engine parity cases exercised the pinned SVGO version, the bundled browser engine and JavaScriptCore. Invalid SVG input was rejected.
+
 ## Distil 0.6.0
 
 - All 64 Swift tests passed on the Apple Silicon development Mac. The new cases cover single and bulk duplication, filename conflicts, retained edit and optimisation state, independent reset, project and Quick Workspace reopen, shared storage after removing the source, and native Grid and List scrolling.

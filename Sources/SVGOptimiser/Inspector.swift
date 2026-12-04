@@ -4,9 +4,6 @@ import SwiftUI
 
 struct OptimisationInspector: View {
     let model: WorkspaceModel
-    @State private var search = ""
-    @State private var expanded: Set<String> = ["Document", "Dimensions", "References"]
-    @State private var parameters: Plugin?
     @State private var tab = "Optimise"
     @State private var namingPreset = false
     @State private var name = ""
@@ -18,13 +15,6 @@ struct OptimisationInspector: View {
         let labels = Set(model.selected.map { $0.overrides.presetName ?? model.workspace.presetName })
         return labels.count > 1 ? "Mixed presets" : labels.first ?? model.workspace.presetName
     }
-    private var plugins: [Plugin] {
-        Plugin.catalog.filter { plugin in
-            (search.isEmpty ? (!plugin.advanced || model.preferences.advanced || current.plugins[plugin.id] != nil)
-                : "\(plugin.label) \(plugin.id) \(plugin.group)".localizedCaseInsensitiveContains(search))
-        }
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
@@ -38,18 +28,13 @@ struct OptimisationInspector: View {
             Divider()
             footer
         }
-        .sheet(item: $parameters) { plugin in
-            ParameterSheet(plugin: plugin, config: current) { values in
-                model.editSettings({ $0.plugins[plugin.id] = values },
-                                   override: { overrides, _ in overrides.plugins[plugin.id] = .enabled(values) })
-            }
-        }
         .alert("Save Optimisation Preset", isPresented: $namingPreset) {
             TextField("Name", text: $name)
             Button("Cancel", role: .cancel) {}
             Button("Save") {
                 let value = name.trimmingCharacters(in: .whitespacesAndNewlines)
-                if !value.isEmpty { model.preferences.customPresets.append(.init(name: value, configuration: current)) }
+                do { try model.preferences.savePreset(.init(name: value, configuration: current)) }
+                catch { model.report("Preset could not be saved", error) }
             }
         }
     }
@@ -86,84 +71,34 @@ struct OptimisationInspector: View {
                     ForEach(model.preferences.presets) { preset in
                         Button(preset.name) { model.applyPreset(preset) }
                     }
+                    Divider()
+                    Button("Manage Presets…") { model.presetManager.show() }
                 } label: {
-                    let saved = model.preferences.presets.first { $0.name == presetLabel }
-                    Text(saved.map { $0.configuration == current } == false ? presetLabel + " · Edited" : presetLabel)
+                    let ids = Set(model.selected.map { $0.overrides.presetID ?? model.workspace.presetID })
+                    let identifier = ids.isEmpty ? model.workspace.presetID : ids.count == 1 ? ids.first ?? nil : nil
+                    let saved = model.preferences.presets.first { $0.id == identifier }
+                    let label = saved?.name ?? presetLabel
+                    Text(saved.map { $0.configuration == current } == false ? label + " · Edited" : label)
                         .lineLimit(1)
                 }.fixedSize(horizontal: false, vertical: true)
             }
-            VStack(alignment: .leading, spacing: 11) {
-                HStack {
-                    Text("Precision")
-                    Spacer()
-                    Menu {
-                        ForEach(0...8, id: \.self) { value in
-                            Button("\(value) decimal places") { model.editSettings({ $0.precision = value }, override: { $0.precision = value; _ = $1 }) }
-                        }
-                    } label: { Text(uniform(\.precision).map(String.init) ?? "Mixed") }.fixedSize()
-                    .help("Lower precision can change curves and positions.")
-                }
-                mixed("Multipass", value: uniform(\.multipass)) { newValue in
-                    model.editSettings({ $0.multipass = newValue }, override: { $0.multipass = newValue; _ = $1 })
-                }.help("Repeat optimisation while the output gets smaller.")
-                mixed("Pretty-print output", value: uniform(\.pretty)) { newValue in
-                    model.editSettings({ $0.pretty = newValue }, override: { $0.pretty = newValue; _ = $1 })
-                }
-                if current.pretty {
-                    HStack {
-                        Text("Indent")
-                        Spacer()
-                        Menu {
-                            ForEach([" ", "  ", "    ", "\t"], id: \.self) { indent in
-                                Button(indent == "\t" ? "Tab" : "\(indent.count) spaces") {
-                                    model.editSettings({ $0.indent = indent }, override: { $0.indent = indent; _ = $1 })
-                                }
-                            }
-                        } label: { Text(uniform(\.indent).map { $0 == "\t" ? "Tab" : "\($0.count) spaces" } ?? "Mixed") }.fixedSize()
-                    }
-                }
-                mixed("Final newline", value: uniform(\.finalNewline)) { newValue in
-                    model.editSettings({ $0.finalNewline = newValue }, override: { $0.finalNewline = newValue; _ = $1 })
-                }
-            }
-            Divider()
-            TextField("Find a setting", text: $search)
-                .textFieldStyle(.roundedBorder)
-                .accessibilityLabel("Filter optimisation settings")
-            ForEach(pluginGroups, id: \.self) { group in
-                DisclosureGroup(isExpanded: Binding(get: { expanded.contains(group) || !search.isEmpty },
-                                                     set: { if $0 { expanded.insert(group) } else { expanded.remove(group) } })) {
-                    VStack(alignment: .leading, spacing: 9) {
-                        if group == "References", search.isEmpty || "preserve ids".localizedCaseInsensitiveContains(search) {
-                            mixed("Preserve IDs", value: inverted("cleanupIds")) { value in setPlugin("cleanupIds", enabled: !value) }
-                                .help("Keep element IDs and existing external references.")
-                        }
-                        if group == "Dimensions", search.isEmpty || "preserve viewBox".localizedCaseInsensitiveContains(search) {
-                            mixed("Preserve viewBox", value: inverted("removeViewBox")) { value in setPlugin("removeViewBox", enabled: !value) }
-                                .help("Keeps the SVG coordinate system for responsive scaling.")
-                        }
-                        ForEach(plugins.filter { $0.group == group }) { plugin in
-                            HStack(spacing: 4) {
-                                mixed(plugin.label, value: enabled(plugin.id)) { setPlugin(plugin.id, enabled: $0) }
-                                    .help(plugin.help + " (" + plugin.id + ")")
-                                Spacer(minLength: 0)
-                                if model.preferences.advanced || ["cleanupIds", "prefixIds"].contains(plugin.id) {
-                                    Button { parameters = plugin } label: { Image(systemName: "ellipsis.circle") }
-                                        .buttonStyle(.borderless)
-                                        .help("Parameters for \(plugin.id)")
-                                }
-                            }
-                        }
-                    }.padding(.top, 8)
-                } label: {
-                    Text(group).font(.callout.weight(.semibold))
-                }
+            OptimisationSettings(configs: configs, showAdvanced: model.preferences.advanced, warnings: classWarnings) { body, overrides in
+                model.editSettings(body, override: overrides)
             }
         }
     }
 
+    private var classWarnings: [String] {
+        guard configs.contains(where: { $0.classOptions.mode != .preserve }) else { return [] }
+        let assets = model.selection.isEmpty ? model.workspace.assets : model.selected
+        return Set(assets.filter { !$0.needsOptimisation }.flatMap { $0.optimised?.warnings ?? [] }).sorted()
+    }
+
     private var properties: some View {
         VStack(alignment: .leading, spacing: 14) {
+            ForEach(classWarnings, id: \.self) { warning in
+                Label(warning, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
+            }
             if let asset = model.selected.first, model.selection.count == 1 {
                 LabeledContent("Dimensions", value: asset.inspection.dimensions)
                 LabeledContent("viewBox", value: asset.inspection.viewBox ?? "—")
@@ -192,7 +127,9 @@ struct OptimisationInspector: View {
             HStack {
                 Menu("Settings Actions") {
                     Button("Save as Preset…") { name = ""; namingPreset = true }
-                    Button("Set as Application Default") { model.preferences.defaultPreset = .init(name: presetLabel, configuration: current) }
+                    Button("Save Current Settings as Application Default…") {
+                        model.presetManager.show(startingFrom: current, makeDefault: true)
+                    }
                     if !model.selection.isEmpty {
                         Button("Apply These Settings to All Files…") {
                             model.applyPreset(.init(name: presetLabel, configuration: current), toAll: true)
@@ -220,110 +157,4 @@ struct OptimisationInspector: View {
         }.padding(12)
     }
 
-    private var pluginGroups: [String] {
-        var seen = Set<String>()
-        return plugins.map(\.group).filter { seen.insert($0).inserted }
-    }
-
-    private func uniform<T: Equatable>(_ key: KeyPath<Optimisation, T>) -> T? {
-        guard let first = configs.first?[keyPath: key], configs.allSatisfy({ $0[keyPath: key] == first }) else { return nil }
-        return first
-    }
-
-    private func enabled(_ id: String) -> Bool? {
-        let values = Set(configs.map { $0.plugins[id] != nil })
-        return values.count == 1 ? values.first : nil
-    }
-
-    private func inverted(_ id: String) -> Bool? { enabled(id).map { !$0 } }
-
-    private func setPlugin(_ id: String, enabled: Bool) {
-        model.editSettings({ config in
-            config.plugins[id] = enabled ? (config.plugins[id] ?? [:]) : nil
-        }, override: { overrides, effective in
-            overrides.plugins[id] = enabled ? .enabled(effective.plugins[id] ?? [:]) : .disabled
-        })
-    }
-
-    private func mixed(_ title: String, value: Bool?, action: @escaping (Bool) -> Void) -> some View {
-        MixedCheckbox(title: title, value: value, action: action).frame(height: 18)
-    }
-}
-
-private struct MixedCheckbox: NSViewRepresentable {
-    let title: String
-    let value: Bool?
-    let action: (Bool) -> Void
-
-    @MainActor final class Coordinator: NSObject {
-        var action: (Bool) -> Void
-        var mixed = false
-        init(action: @escaping (Bool) -> Void) { self.action = action }
-
-        @objc func changed(_ sender: NSButton) {
-            action(mixed || sender.state == .on)
-        }
-    }
-
-    func makeCoordinator() -> Coordinator { Coordinator(action: action) }
-
-    func makeNSView(context: Context) -> NSButton {
-        let button = NSButton(checkboxWithTitle: title, target: context.coordinator, action: #selector(Coordinator.changed(_:)))
-        button.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
-        button.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        button.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        button.lineBreakMode = .byTruncatingTail
-        return button
-    }
-
-    func updateNSView(_ button: NSButton, context: Context) {
-        context.coordinator.action = action
-        context.coordinator.mixed = value == nil
-        button.title = title
-        button.allowsMixedState = value == nil
-        button.state = value == nil ? .mixed : value == true ? .on : .off
-        button.setAccessibilityLabel(title)
-    }
-}
-
-private struct ParameterSheet: View {
-    let plugin: Plugin
-    let config: Optimisation
-    let apply: ([String: JSONValue]) -> Void
-    @Environment(\.dismiss) private var dismiss
-    @State private var text = "{}"
-
-    private var values: [String: JSONValue]? {
-        try? JSONDecoder().decode([String: JSONValue].self, from: Data(text.utf8))
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(plugin.label).font(.title2.bold())
-            Text(plugin.help)
-            Text(plugin.id).font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary)
-            if plugin.id == "cleanupIds" {
-                Text("Use minify, remove, preserve or preservePrefixes.").foregroundStyle(.secondary)
-            } else if plugin.id == "prefixIds" {
-                Text("Set prefix, delim, prefixIds or prefixClassNames. An empty object uses a stable per-file prefix.")
-                    .foregroundStyle(.secondary)
-            }
-            SourceEditor(text: $text, editable: true).frame(height: 180)
-            if values == nil { Label("Enter a JSON object.", systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
-            HStack {
-                Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Apply Parameters") {
-                    if let values { apply(values); dismiss() }
-                }.keyboardShortcut(.defaultAction).disabled(values == nil)
-            }
-        }
-        .padding(22)
-        .frame(width: 460)
-        .onAppear {
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            if let data = try? encoder.encode(config.plugins[plugin.id] ?? [:]) { text = String(decoding: data, as: UTF8.self) }
-        }
-    }
 }

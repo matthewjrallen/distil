@@ -137,6 +137,8 @@ struct WorkspaceCommands: Commands {
                 .disabled(model.selection.isEmpty || model.transitioning)
         }
         CommandMenu("Workspace") {
+            Button("Manage Presets…") { model.presetManager.show() }
+            Divider()
             Button("Find") {
                 if let editor = NSApp.keyWindow?.firstResponder as? NSTextView, editor.usesFindBar {
                     let item = NSMenuItem()

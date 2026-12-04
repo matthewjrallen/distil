@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.0
+
+- Manage presets in a dedicated window. Edit settings in a draft, duplicate presets, reorder custom presets, and restore factory settings for built-ins.
+- Native help describes optimisation settings and plugin parameters in the workspace inspector and Preset Manager.
+- Keep classes, remove detectably unused classes, remove specific names, or remove all classes. Optional style inlining protects stylesheets and classes when Distil detects unsupported CSS.
+- View and remove class names in Edit Paths. Manual edits support Undo, Redo and Reset to Original.
+
 ## 0.6.0
 
 - Duplicate one or more SVGs in Grid or List with Command-D, the Edit menu, or the asset menu. Distil assigns unique filenames, selects the copies and scrolls them into view.

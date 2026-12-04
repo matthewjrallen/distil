@@ -8,6 +8,11 @@ public protocol SVGOptimising: Sendable {
 public actor SVGOEngine: SVGOptimising {
     public static let version = "4.1.0"
 
+    private struct Result: Decodable {
+        let data: String
+        let warnings: [String]
+    }
+
     private var context: JSContext?
     private var bridge: JSValue?
 
@@ -40,7 +45,9 @@ public actor SVGOEngine: SVGOptimising {
         let (context, bridge) = try load()
         context.exception = nil
         let start = ContinuousClock.now
-        let result = bridge.invokeMethod("optimize", withArguments: [text, String(decoding: encoded, as: UTF8.self)])
+        let removesClasses = configuration.classOptions.mode != .preserve
+        let method = removesClasses ? "optimizeDetailed" : "optimize"
+        let result = bridge.invokeMethod(method, withArguments: [text, String(decoding: encoded, as: UTF8.self)])
         if let error = context.exception {
             let message = error.toString() ?? "SVGO could not optimise this document."
             context.exception = nil
@@ -53,8 +60,12 @@ public actor SVGOEngine: SVGOptimising {
         guard let result, result.isString, let output = result.toString() else {
             throw SVGError.message("SVGO returned an invalid response.")
         }
-        let data = Data(output.utf8)
+        let decoded = removesClasses
+            ? try JSONDecoder().decode(Result.self, from: Data(output.utf8))
+            : Result(data: output, warnings: [])
+        let data = Data(decoded.data.utf8)
         _ = try SVGDocument.inspect(data)
-        return OptimisedSVG(data: data, configuration: configuration, engineVersion: Self.version)
+        return OptimisedSVG(data: data, configuration: configuration, engineVersion: Self.version,
+                            warnings: decoded.warnings.isEmpty ? nil : decoded.warnings)
     }
 }

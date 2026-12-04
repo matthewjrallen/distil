@@ -18,6 +18,22 @@ Use Grid or List to review the collection. Double-click an asset to open origina
 
 Quick Workspace data lives in memory unless **Restore the Quick Workspace** is enabled or you save the workspace as a project.
 
+## Manage optimisation presets
+
+Open **Manage Presets** from the preset selector, the Workspace menu, or the Presets tab in Settings. Select a preset to edit its name, description and optimisation settings. **Save Changes** updates the library. **Revert Changes** restores the saved draft. Distil asks before switching away from or closing an unsaved draft.
+
+Add presets from factory Balanced settings, an existing preset, or the current workspace. Duplicate any preset to make an independent custom copy. Use the sidebar’s context menu to reorder custom presets, choose the application default or restore factory settings for built-ins. If you delete the application default, choose a replacement. The manager imports and exports Distil preset JSON and supports plain SVGO JSON for settings that SVGO can represent.
+
+Existing Distil preset libraries retain their IDs and settings. Distil gives conflicting legacy names unique suffixes and adds standalone defaults to the library. Saved SVGs and projects hold settings snapshots. To use changes from the library, apply the preset again to the selection or use it as the workspace default. Workspace defaults respect existing file overrides. Hover a setting in the inspector or manager for native help about its behavior and risks.
+
+## Remove CSS classes
+
+Under **Styling → CSS Classes**, preserve classes by default, remove unused classes, remove specific names, or remove all classes. Enter space-separated names to protect exceptions. Changes here affect optimised output. In **Edit Paths**, each selected element’s classes can be removed individually or together as an undoable source edit.
+
+Unused-class removal preserves class selectors in parsed embedded CSS, including compound selectors. It keeps all classes when a class-attribute selector, script, external stylesheet reference or ambiguous rule makes the result uncertain. External website CSS and JavaScript can reference even a class with no detectable internal use.
+
+**Inline Styles Before Removing Classes** uses SVGO to inline supported static rules before class removal. Distil keeps the classes and embedded stylesheets when it detects unsupported styling such as media rules, pseudo-classes or CSS variables. Review the output in its intended context, especially when external styles or scripts are involved. Export Distil preset JSON to retain selective removal, preservation lists or this safety check.
+
 ## Duplicate SVGs
 
 Select SVGs in Grid or List and press **Command-D**, choose **Edit → Duplicate**, or choose **Duplicate** from a file’s context menu. Distil selects the copies and assigns available names such as `icon-copy.svg` and `icon-copy-2.svg`. Use **Rename** to change them.

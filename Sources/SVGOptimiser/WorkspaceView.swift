@@ -373,6 +373,8 @@ struct WorkspaceView: View {
                 Button("Copy Optimised SVG") { model.copy() }.disabled(model.focused == nil)
                 Menu("Apply Preset") {
                     ForEach(model.preferences.presets) { preset in Button(preset.name) { model.applyPreset(preset) } }
+                    Divider()
+                    Button("Manage Presets…") { model.presetManager.show() }
                 }
                 Button("Search Assets") { model.searchRequested += 1 }.disabled(model.workspace.assets.isEmpty)
                 Menu("Reset Across Workspace") { SVGResetActions(model: model, assets: model.workspace.assets) }

@@ -153,7 +153,7 @@ enum PathEditorScript {
                 return {id, parent, type: element.localName, name: element.id ||
                             Array.from(element.children).find(child => child.localName === 'title')?.textContent?.trim() ||
                             element.getAttribute('aria-label') || '',
-                        visible, properties: Object.fromEntries(properties.map(key => [key, entry(element, style, key)]))};
+                        visible, classes: Array.from(element.classList), properties: Object.fromEntries(properties.map(key => [key, entry(element, style, key)]))};
             });
         }
 

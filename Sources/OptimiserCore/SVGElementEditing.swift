@@ -55,6 +55,7 @@ public enum SVGElementEditing {
         case set([String: [Property: String]])
         case reset(Set<String>?)
         case resetColours
+        case removeClasses(Set<String>, names: Set<String>?)
     }
 
     public struct Result: Sendable {
@@ -72,9 +73,11 @@ public enum SVGElementEditing {
         try Task.checkCancellation()
         let (document, root) = try SVGDocument.parse(source)
         var next = history
+        var classesChanged = false
         let ids: Set<String>
         switch edit {
         case .set(let changes): ids = Set(changes.keys)
+        case .removeClasses(let selected, _): ids = selected
         case .reset(let selected): ids = next.editedElements.intersection(selected ?? next.editedElements)
         case .resetColours:
             ids = Set(next.elements.filter { $0.value.properties.keys.contains(where: colourProperties.contains) }.keys)
@@ -90,6 +93,15 @@ public enum SVGElementEditing {
             }
             guard ids.contains(id), selectable.contains(element.localName ?? "") else { continue }
             visited.insert(id)
+            if case .removeClasses(_, let names) = edit {
+                guard let value = element.attribute(forName: "class")?.stringValue else { continue }
+                let classes = CSSClassOptions.tokens(value)
+                let remaining = names.map { remove in classes.filter { !remove.contains($0) } } ?? []
+                guard remaining.count != classes.count || classes.isEmpty else { continue }
+                SVGDocument.set(element, "class", remaining.isEmpty ? nil : remaining.joined(separator: " "))
+                classesChanged = true
+                continue
+            }
             let style = element.attribute(forName: "style")?.stringValue
             var declarations = Declarations(style ?? "")
             switch edit {
@@ -108,6 +120,7 @@ public enum SVGElementEditing {
                     next.elements[id] = item
                     SVGDocument.set(element, "style", declarations.source)
                 }
+            case .removeClasses: break
             case .reset, .resetColours:
                 guard var item = next.elements[id] else { continue }
                 let properties = item.properties.keys.sorted { $0.rawValue < $1.rawValue }
@@ -134,7 +147,7 @@ public enum SVGElementEditing {
             }
             next.paints = nil
         }
-        let output = next == history ? source : Data(document.xmlString(options: [.nodePreserveWhitespace, .nodePreserveCDATA]).utf8)
+        let output = next == history && !classesChanged ? source : Data(document.xmlString(options: [.nodePreserveWhitespace, .nodePreserveCDATA]).utf8)
         try Task.checkCancellation()
         return Result(data: output, inspection: try SVGDocument.inspect(output), history: next)
     }

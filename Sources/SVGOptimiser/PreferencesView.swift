@@ -7,8 +7,6 @@ struct PreferencesView: View {
     let model: WorkspaceModel
     @Bindable var preferences: Preferences
     @ObservedObject var updates: Updates
-    @State private var selectedPreset: UUID?
-    @State private var editingPreset: PresetDraft?
 
     var body: some View {
         TabView {
@@ -19,7 +17,6 @@ struct PreferencesView: View {
             updateSettings.tabItem { Label("Updates", systemImage: "arrow.triangle.2.circlepath") }
             advanced.tabItem { Label("Advanced", systemImage: "terminal") }
         }.frame(width: 560, height: 410)
-        .sheet(item: $editingPreset) { draft in PresetEditor(preferences: preferences, draft: draft) }
     }
 
     private var general: some View {
@@ -77,37 +74,12 @@ struct PreferencesView: View {
     }
 
     private var presets: some View {
-        let selected = preferences.presets.first { $0.id == selectedPreset }
-        return VStack(alignment: .leading, spacing: 12) {
-            List(selection: $selectedPreset) {
-                Section("Built-in") {
-                    ForEach(Preset.builtIn) { preset in Text(preset.name).tag(preset.id) }
-                }
-                Section("Custom") {
-                    ForEach(preferences.customPresets) { preset in Text(preset.name).tag(preset.id) }
-                }
+        Form {
+            Section("Optimisation Presets") {
+                defaultPicker("Application default", selection: $preferences.defaultPreset)
+                Button("Manage Presets…") { model.presetManager.show() }
             }
-            HStack {
-                Menu("Preset Actions") {
-                    Button("Create Preset…") {
-                        editingPreset = PresetDraft(preset: .init(name: "", configuration: model.configurations.first ?? .init()))
-                    }
-                    Button("Duplicate…") {
-                        if let selected { editingPreset = PresetDraft(preset: .init(name: selected.name + " Copy", configuration: selected.configuration)) }
-                    }.disabled(selected == nil)
-                    Button("Edit…") { if let selected { editingPreset = PresetDraft(preset: selected) } }.disabled(!isCustom)
-                    Button("Move Up") { movePreset(-1) }.disabled(!isCustom)
-                    Button("Move Down") { movePreset(1) }.disabled(!isCustom)
-                    Button("Delete", role: .destructive) {
-                        preferences.customPresets.removeAll { $0.id == selectedPreset }
-                    }.disabled(!isCustom)
-                }.fixedSize()
-                Spacer()
-                Button("Import JSON…") { importPresets() }
-                Button("Export JSON…") { exportPresets(selected.map { [$0] } ?? preferences.customPresets) }
-                    .disabled(selected == nil && preferences.customPresets.isEmpty)
-            }
-        }.padding(16)
+        }.formStyle(.grouped)
     }
 
     private var exports: some View {
@@ -186,92 +158,6 @@ struct PreferencesView: View {
                 Text(selection.wrappedValue.name).tag(selection.wrappedValue.id)
             }
             ForEach(preferences.presets) { Text($0.name).tag($0.id) }
-        }
-    }
-
-    private var isCustom: Bool { preferences.customPresets.contains { $0.id == selectedPreset } }
-
-    private func movePreset(_ offset: Int) {
-        guard let index = preferences.customPresets.firstIndex(where: { $0.id == selectedPreset }),
-              preferences.customPresets.indices.contains(index + offset) else { return }
-        preferences.customPresets.swapAt(index, index + offset)
-    }
-
-    private func importPresets() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.json]
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        do {
-            let data = try Data(contentsOf: url)
-            guard data.count <= 10_000_000 else { throw SVGError.message("The preset file is too large.") }
-            let decoder = JSONDecoder()
-            if let library = try? decoder.decode(PresetLibrary.self, from: data) {
-                for preset in try library.upgradedPresets() {
-                    preferences.customPresets.append(.init(name: preset.name, configuration: preset.configuration))
-                }
-            } else {
-                let configuration = try SVGOJSON.decode(data)
-                preferences.customPresets.append(.init(name: url.deletingPathExtension().lastPathComponent, configuration: configuration))
-            }
-        } catch { model.report("Presets could not be imported", error) }
-    }
-
-    private func exportPresets(_ presets: [Preset]) {
-        let panel = NSSavePanel()
-        panel.allowedContentTypes = [.json]
-        panel.nameFieldStringValue = presets.count == 1 ? presets[0].name + ".json" : "Distil Presets.json"
-        let accessory = NSButton(checkboxWithTitle: "Export SVGO configuration JSON", target: nil, action: nil)
-        panel.accessoryView = presets.count == 1 ? accessory : nil
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        do {
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            let data = accessory.state == .on && presets.count == 1
-                ? try SVGOJSON.encode(presets[0].configuration, includingPluginDependencies: true)
-                : try encoder.encode(PresetLibrary(presets: presets))
-            try data.write(to: url, options: .atomic)
-        } catch { model.report("Presets could not be exported", error) }
-    }
-}
-
-private struct PresetDraft: Identifiable {
-    var preset: Preset
-    var id: UUID { preset.id }
-}
-
-private struct PresetEditor: View {
-    let preferences: Preferences
-    @State var draft: PresetDraft
-    @Environment(\.dismiss) private var dismiss
-    @State private var json = ""
-    @State private var error: String?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Edit Preset").font(.title2.bold())
-            TextField("Preset name", text: $draft.preset.name).textFieldStyle(.roundedBorder)
-            Text("SVGO settings (JSON)").font(.callout.weight(.medium))
-            SourceEditor(text: $json, editable: true).frame(height: 240)
-            if let error { Text(error).foregroundStyle(.orange) }
-            HStack {
-                Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Save") {
-                    do {
-                        let configuration = try SVGOJSON.decode(Data(json.utf8))
-                        draft.preset.name = draft.preset.name.trimmingCharacters(in: .whitespacesAndNewlines)
-                        draft.preset.configuration = configuration
-                        if let index = preferences.customPresets.firstIndex(where: { $0.id == draft.id }) {
-                            preferences.customPresets[index] = draft.preset
-                        } else { preferences.customPresets.append(draft.preset) }
-                        dismiss()
-                    } catch { self.error = error.localizedDescription }
-                }.keyboardShortcut(.defaultAction)
-                    .disabled(draft.preset.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            }
-        }.padding(22).frame(width: 470)
-        .onAppear {
-            if let data = try? SVGOJSON.encode(draft.preset.configuration) { json = String(decoding: data, as: UTF8.self) }
         }
     }
 }

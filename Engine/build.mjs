@@ -1,10 +1,13 @@
 import { build } from 'esbuild';
 import { readFile, writeFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 
 const resources = new URL('../Sources/OptimiserCore/Resources/', import.meta.url);
 const result = await build({
   absWorkingDir: new URL('.', import.meta.url).pathname,
   entryPoints: ['bridge.js'],
+  // Bundle the pinned browser entry from source so both policies share css-tree.
+  alias: { 'svgo/browser': fileURLToPath(new URL('node_modules/svgo/lib/svgo.js', import.meta.url)) },
   bundle: true,
   minify: true,
   format: 'iife',

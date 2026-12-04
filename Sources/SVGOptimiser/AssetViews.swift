@@ -22,7 +22,7 @@ struct AssetCard: View {
                         Image(systemName: asset.error == nil ? "exclamationmark.triangle.fill" : "exclamationmark.circle.fill")
                             .font(.system(size: 12)).foregroundStyle(.orange)
                             .padding(6).background(.thickMaterial, in: .circle).padding(6)
-                            .help(asset.error ?? "Review active content, references or output size")
+                            .help(asset.error ?? asset.optimised?.warnings?.joined(separator: "\n") ?? "Review active content, references or output size")
                     }
                 }
             Divider().opacity(0.7)

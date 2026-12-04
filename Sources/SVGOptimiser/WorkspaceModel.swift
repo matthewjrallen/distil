@@ -22,6 +22,7 @@ final class WorkspaceModel {
     let preferences: Preferences
     let store: ProjectStore
     let undo = UndoManager()
+    @ObservationIgnored lazy var presetManager = PresetManagerController(model: self)
     var workspace: Workspace
     var projects: [ProjectStore.Summary] = []
     var selection: Set<UUID> = []
@@ -103,6 +104,7 @@ final class WorkspaceModel {
 
     func hasWarning(_ asset: SVGAsset) -> Bool {
         !asset.inspection.references.isEmpty || asset.inspection.hasActiveContent ||
+        (asset.optimised?.warnings?.isEmpty == false && !asset.needsOptimisation) ||
         (asset.savings.map { $0 < 0 } ?? false)
     }
 
@@ -499,7 +501,6 @@ final class WorkspaceModel {
                     for index in snapshot.assets.indices where ids.contains(snapshot.assets[index].id) {
                         let old = snapshot.assets[index].configuration(in: snapshot)
                         changeOverride(&snapshot.assets[index].overrides, old)
-                        snapshot.assets[index].overrides.presetName = nil
                         let new = snapshot.assets[index].configuration(in: snapshot)
                         try new.validate()
                         if old != new {
@@ -513,13 +514,13 @@ final class WorkspaceModel {
         } catch { report("Settings could not be applied", error) }
     }
 
-    func applyPreset(_ preset: Preset, toAll: Bool = false) {
-        let ids = toAll ? Set(workspace.assets.map(\.id)) : selection
-        let changesDefaults = toAll || selection.isEmpty
+    func applyPreset(_ preset: Preset, toAll: Bool = false, workspaceDefault: Bool = false) {
+        let ids = toAll ? Set(workspace.assets.map(\.id)) : workspaceDefault ? [] : selection
+        let changesDefaults = toAll || workspaceDefault || selection.isEmpty
         if !ids.isEmpty,
            workspace.assets.contains(where: { ids.contains($0.id) && !$0.overrides.isEmpty }),
            !confirm("Replace file overrides?", "Applying \(preset.name) will replace all settings on the affected files.", action: "Apply Preset") { return }
-        if preset.name == "Maximum Compression",
+        if preset.id == Preset.builtIn[2].id,
            !confirm("Apply Maximum Compression?", "Review appearance, IDs and references after optimising.", action: "Apply Preset") { return }
         let before = workspace
         var affected = Set<UUID>()
@@ -528,12 +529,13 @@ final class WorkspaceModel {
                 if changesDefaults {
                     snapshot.configuration = preset.configuration
                     snapshot.presetName = preset.name
+                    snapshot.presetID = preset.id
                 }
                 for index in snapshot.assets.indices where ids.contains(snapshot.assets[index].id) || changesDefaults {
                     let old = snapshot.assets[index].configuration(in: before)
                     if ids.contains(snapshot.assets[index].id) {
                         snapshot.assets[index].overrides = changesDefaults ? Overrides()
-                            : Overrides(replacingWith: preset.configuration, presetName: preset.name)
+                            : Overrides(replacingWith: preset.configuration, presetName: preset.name, presetID: preset.id)
                     }
                     let updated = snapshot.assets[index].configuration(in: snapshot)
                     try updated.validate()
@@ -825,7 +827,7 @@ final class WorkspaceModel {
                                 var data = try SVGArtwork.replacing(.init(), with: transform, in: value.data)
                                 if let canvas = job.canvas { data = try SVGCanvas.preserving(canvas, in: data) }
                                 outcome = Outcome(job: job, value: .init(data: data, configuration: value.configuration,
-                                                                        engineVersion: value.engineVersion))
+                                                                        engineVersion: value.engineVersion, warnings: value.warnings))
                             } catch is CancellationError { return }
                             catch { outcome = Outcome(job: job, error: error.localizedDescription) }
                             guard !Task.isCancelled else { return }
@@ -877,7 +879,7 @@ final class WorkspaceModel {
             guard preferences.autosaveProjects else { return }
         } else {
             if preferences.rememberQuickConfiguration {
-                let settings = Preset(name: workspace.presetName, configuration: workspace.configuration)
+                let settings = Preset(id: workspace.presetID ?? UUID(), name: workspace.presetName, configuration: workspace.configuration)
                 let previous = preferences.lastQuickConfiguration
                 if settings.name != previous?.name || settings.configuration != previous?.configuration {
                     preferences.lastQuickConfiguration = settings
@@ -1061,7 +1063,7 @@ extension WorkspaceModel {
             } else {
                 guard await beforeSwitch() else { return }
                 let preset = draft.inheritWorkspace
-                    ? Preset(name: workspace.presetName, configuration: workspace.configuration) : preferences.projectPreset
+                    ? Preset(id: workspace.presetID ?? UUID(), name: workspace.presetName, configuration: workspace.configuration) : preferences.projectPreset
                 var snapshot = Workspace(name: name, isProject: true, preset: preset)
                 snapshot.notes = draft.notes
                 snapshot.icon = draft.icon
@@ -1180,9 +1182,11 @@ extension WorkspaceModel {
                         if frozen.plugins["prefixIds"]?["prefix"] == nil {
                             frozen.plugins["prefixIds"]?["prefix"] = .string("svg-" + asset.id.uuidString.lowercased())
                         }
-                        asset.overrides = Overrides(replacingWith: frozen, presetName: asset.overrides.presetName ?? source.presetName)
+                        asset.overrides = Overrides(replacingWith: frozen, presetName: asset.overrides.presetName ?? source.presetName,
+                                                         presetID: asset.overrides.presetID ?? source.presetID)
                     } else {
-                        asset.overrides = Overrides(replacingWith: effective, presetName: asset.overrides.presetName ?? source.presetName)
+                        asset.overrides = Overrides(replacingWith: effective, presetName: asset.overrides.presetName ?? source.presetName,
+                                                         presetID: asset.overrides.presetID ?? source.presetID)
                     }
                     asset.id = UUID()
                     asset.name = FileNames.unique(asset.name, excluding: &used)
@@ -1209,6 +1213,7 @@ extension WorkspaceModel {
     }
 
     func shouldQuit() async -> Bool {
+        guard presetManager.resolveDraft() else { return false }
         let active = workspace
         let temp = active.isProject ? quick : active
         guard preferences.restoreSession ||

@@ -19,11 +19,13 @@ public struct OptimisedSVG: Equatable, Codable, Sendable {
     public let data: Data
     public let configuration: Optimisation
     public let engineVersion: String
+    public let warnings: [String]?
 
-    public init(data: Data, configuration: Optimisation, engineVersion: String) {
+    public init(data: Data, configuration: Optimisation, engineVersion: String, warnings: [String]? = nil) {
         self.data = data
         self.configuration = configuration
         self.engineVersion = engineVersion
+        self.warnings = warnings
     }
 }
 
@@ -119,6 +121,7 @@ public struct Workspace: Identifiable, Equatable, Sendable {
     public var modifiedAt = Date.now
     public var configuration: Optimisation
     public var presetName: String
+    public var presetID: UUID?
     public var assets: [SVGAsset] = []
     public var layout: String?
     public var exportDirectory: String?
@@ -132,6 +135,7 @@ public struct Workspace: Identifiable, Equatable, Sendable {
         self.isProject = isProject
         self.configuration = preset.configuration
         self.presetName = preset.name
+        self.presetID = preset.id
     }
 }
 

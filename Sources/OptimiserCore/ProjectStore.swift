@@ -116,6 +116,7 @@ public actor ProjectStore {
         var modifiedAt: Date
         var configuration: Optimisation
         var presetName: String
+        var presetID: UUID?
         var layout: String?
         var exportDirectory: String?
         var exportSuffix: String?
@@ -135,6 +136,7 @@ public actor ProjectStore {
             var optimised: String?
             var optimisedWith: Optimisation?
             var engineVersion: String?
+            var optimisationWarnings: [String]?
             var overrides: Overrides
             var sourcePath: String?
             var relativeDirectory: [String]
@@ -196,6 +198,7 @@ public actor ProjectStore {
                 canvasEdit: asset.canvasEdit, artworkEdit: asset.artworkEdit, sizing: asset.sizing,
                 optimised: asset.optimised.map { try saveBlob($0.data) },
                 optimisedWith: asset.optimised?.configuration, engineVersion: asset.optimised?.engineVersion,
+                optimisationWarnings: asset.optimised?.warnings,
                 overrides: asset.overrides, sourcePath: portable ? nil : asset.sourcePath,
                 relativeDirectory: asset.relativeDirectory, importedAt: asset.importedAt,
                 modifiedAt: asset.modifiedAt, tags: asset.tags, lastExported: asset.lastExported,
@@ -205,6 +208,7 @@ public actor ProjectStore {
         let manifest = Manifest(id: workspace.id, name: workspace.name, isProject: workspace.isProject,
             notes: workspace.notes, icon: workspace.icon, colour: workspace.colour, createdAt: workspace.createdAt,
             modifiedAt: workspace.modifiedAt, configuration: workspace.configuration, presetName: workspace.presetName,
+            presetID: workspace.presetID,
             layout: workspace.layout, exportDirectory: portable ? nil : workspace.exportDirectory,
             exportSuffix: workspace.exportSuffix, canvasDefaults: workspace.canvasDefaults, assets: records)
         let encoder = JSONEncoder()
@@ -261,6 +265,7 @@ public actor ProjectStore {
 
         var workspace = Workspace(id: record.id, name: record.name, isProject: record.isProject,
                                   preset: .init(name: record.presetName, configuration: record.configuration))
+        workspace.presetID = record.presetID
         workspace.notes = record.notes
         workspace.icon = record.icon
         workspace.colour = record.colour
@@ -290,7 +295,7 @@ public actor ProjectStore {
             asset.sizing = item.sizing
             if let hash = item.optimised, let config = item.optimisedWith, let version = item.engineVersion {
                 try config.validate()
-                asset.optimised = .init(data: try loadBlob(hash), configuration: config, engineVersion: version)
+                asset.optimised = .init(data: try loadBlob(hash), configuration: config, engineVersion: version, warnings: item.optimisationWarnings)
             } else if item.optimised != nil || item.optimisedWith != nil || item.engineVersion != nil {
                 throw SVGError.message("An optimised asset is missing its version or settings.")
             }

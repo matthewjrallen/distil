@@ -38,6 +38,10 @@ public enum SVGOJSON {
         config.indent = options.js2svg?.indent ?? config.indent
         config.finalNewline = options.js2svg?.finalNewline ?? config.finalNewline
         for entry in options.plugins {
+            if entry.name == "removeAttrs", entry.params == ["attrs": .string("*:class")], config.cssClasses == nil {
+                config.cssClasses = .init(mode: .all)
+                continue
+            }
             guard config.plugins[entry.name] == nil else {
                 throw SVGError.message("Duplicate SVGO plugin: \(entry.name)")
             }
@@ -49,7 +53,7 @@ public enum SVGOJSON {
 
     public static func encode(_ configuration: Optimisation, includingPluginDependencies: Bool = false) throws -> Data {
         try configuration.validate()
-        let engine = if includingPluginDependencies {
+        var engine = if includingPluginDependencies {
             try configuration.engineConfig()
         } else {
             Optimisation.EngineConfiguration(floatPrecision: configuration.precision, multipass: configuration.multipass,
@@ -57,6 +61,14 @@ public enum SVGOJSON {
                 plugins: Plugin.catalog.compactMap { plugin in
                     configuration.plugins[plugin.id].map { .init(name: plugin.id, params: $0) }
                 })
+        }
+        let classes = configuration.classOptions
+        if classes.mode != .preserve {
+            guard classes.mode == .all, classes.keep.isEmpty, !classes.inlineStyles else {
+                throw SVGError.message("Export these CSS class settings using Distil Preset JSON.")
+            }
+            engine.distilClasses = nil
+            engine.plugins.insert(.init(name: "removeAttrs", params: ["attrs": .string("*:class")]), at: 0)
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
