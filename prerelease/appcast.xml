@@ -4,22 +4,21 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <channel>
         <title>Distil</title>
         <item>
-            <title>0.3.0</title>
-            <pubDate>Fri, 04 Dec 2026 09:52:46 +0000</pubDate>
-            <sparkle:version>7</sparkle:version>
-            <sparkle:shortVersionString>0.3.0</sparkle:shortVersionString>
+            <title>0.4.0</title>
+            <pubDate>Fri, 04 Dec 2026 10:59:49 +0000</pubDate>
+            <sparkle:version>8</sparkle:version>
+            <sparkle:shortVersionString>0.4.0</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
             <description sparkle:format="markdown"><![CDATA[
-- Added **Edit Paths** with direct element selection, a collapsible hierarchy, and native fill, stroke, and opacity controls.
-- Added **Document Colours** for finding, copying, and replacing matching paints, including conversion to `currentColor`.
-- Path edits are undoable and saved with projects. Reset selected elements or all appearance edits from the element actions menu.
-- Grid selection responds to the first click while preserving double-click to open Detail, modifier selection, and keyboard navigation.
+- Added **Canvas** in Detail and **Edit Canvas…** for bulk editing. Extend, fit, align, pad, or explicitly crop the viewBox independently of the artwork.
+- Added aspect ratio and Canvas presets, responsive or custom dimension attributes, and guided before-and-after previews with zoom and edge handles.
+- Canvas edits support Undo and Redo, independent reset, and project defaults. Optimisation preserves edited canvas geometry and warns about conflicting SVGO settings.
 
 ]]></description>
-            <enclosure url="https://github.com/matthewjrallen/distil/releases/download/v0.3.0/Distil-0.3.0.zip" length="5229275" type="application/octet-stream" sparkle:edSignature="vm7PtWzqkDxpQXyTA3Ef/TzXtCH+xwP/10JOyXwlDz4cZmcflphq/HtMpBYRNdMGdC/u4+Gi+so1hIlf8n00Cw=="></enclosure>
+            <enclosure url="https://github.com/matthewjrallen/distil/releases/download/v0.4.0/Distil-0.4.0.zip" length="5980955" type="application/octet-stream" sparkle:edSignature="1h2WMdD41OzX23uOHmfvbjHrKkBklCxK9zH+LgFHQnJE1fXj+XQ4xO/fBtvBmasxuHH25Z/31MWZUyY7EC8aAQ=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: TmtR25deMBym+Pf+q6nv24OIiGyTxlxZ5cWH7liToFyHRf0af9zJGzvlYGJTCsNeTQwyYqVmCM48Zq59b4BVAw==
-length: 1635
+edSignature: ZoMNArsLJC4IpMBSUj9ZCDme8rS7s82KvoOBmdl5ULfdlrvGgoXt0aGqKrlHpsGHFd8Bec4gs4N0LKg6DS/+Bw==
+length: 1594
 -->
