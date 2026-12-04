@@ -1,19 +1,25 @@
-<?xml version="1.0" encoding="utf-8" standalone="yes"?><!-- sparkle-sign-warning:
+<?xml version="1.0" standalone="yes"?><!-- sparkle-sign-warning:
 IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
 --><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
     <channel>
         <title>Distil</title>
         <item>
-            <title>0.2.4</title>
-            <pubDate>Thu, 03 Dec 2026 13:32:35 +0000</pubDate>
-            <sparkle:version>6</sparkle:version>
-            <sparkle:shortVersionString>0.2.4</sparkle:shortVersionString>
+            <title>0.3.0</title>
+            <pubDate>Fri, 04 Dec 2026 09:52:46 +0000</pubDate>
+            <sparkle:version>7</sparkle:version>
+            <sparkle:shortVersionString>0.3.0</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
-            <description sparkle:format="markdown">- Source now opens on Optimised, so inspector changes are visible without switching versions. Choose Edited to edit the SVG source.</description>
-            <enclosure sparkle:edSignature="tebRTTM2PpsDWH8ZbYcA6C/BmV09rrwVxGFCJ/fgctPrt8PtlRmcDgIOrjekG88kLAn5SAvPrzpOiiHbmlsqDg==" url="https://github.com/matthewjrallen/distil/releases/download/v0.2.4/Distil-0.2.4.zip" length="4754147" type="application/octet-stream"></enclosure>
+            <description sparkle:format="markdown"><![CDATA[
+- Added **Edit Paths** with direct element selection, a collapsible hierarchy, and native fill, stroke, and opacity controls.
+- Added **Document Colours** for finding, copying, and replacing matching paints, including conversion to `currentColor`.
+- Path edits are undoable and saved with projects. Reset selected elements or all appearance edits from the element actions menu.
+- Grid selection responds to the first click while preserving double-click to open Detail, modifier selection, and keyboard navigation.
+
+]]></description>
+            <enclosure url="https://github.com/matthewjrallen/distil/releases/download/v0.3.0/Distil-0.3.0.zip" length="5229275" type="application/octet-stream" sparkle:edSignature="vm7PtWzqkDxpQXyTA3Ef/TzXtCH+xwP/10JOyXwlDz4cZmcflphq/HtMpBYRNdMGdC/u4+Gi+so1hIlf8n00Cw=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: YH3F8P/8aF2OZ5T/bzuNtJXItKeX3YCnPeH8HRUXf7NE10B0h+vgwPKnqO7Ow3N2x7C1E1/3JRCP+fRZnloBAg==
-length: 1255
+edSignature: TmtR25deMBym+Pf+q6nv24OIiGyTxlxZ5cWH7liToFyHRf0af9zJGzvlYGJTCsNeTQwyYqVmCM48Zq59b4BVAw==
+length: 1635
 -->
