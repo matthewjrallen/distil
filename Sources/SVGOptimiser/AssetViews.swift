@@ -154,7 +154,10 @@ struct AssetActions: View {
         Button("Export…") { selectIfNeeded(); model.requestExport(.selection) }
         Divider()
         Button("Edit Properties…") { selectIfNeeded(); model.showingProperties = true }
-        Button("Edit Canvas…") { selectIfNeeded(); model.showingCanvas = true }
+        Button("Edit Canvas and Artwork…") { selectIfNeeded(); model.showingCanvas = true }
+        Button("Reset to Original") { model.requestReset(.allEdits, for: affected) }
+            .disabled(!model.canReset(.allEdits, in: affected))
+        Menu("Reset Edits") { SVGResetActions(model: model, assets: affected) }
         Button("Rename…") { selectIfNeeded(); model.showingRename = true }
         Button("Save as New Project…") { model.startProject(from: affected, inherit: true) }
         if model.workspace.isProject || !model.projects.isEmpty {
@@ -180,5 +183,17 @@ struct AssetActions: View {
 
     private func selectIfNeeded() {
         if !model.selection.contains(asset.id) { model.focus(asset.id) }
+    }
+}
+
+struct SVGResetActions: View {
+    let model: WorkspaceModel
+    let assets: [SVGAsset]
+
+    var body: some View {
+        ForEach(WorkspaceModel.Reset.allCases, id: \.self) { reset in
+            Button(reset.rawValue) { model.requestReset(reset, for: assets) }
+                .disabled(!model.canReset(reset, in: assets))
+        }
     }
 }

@@ -35,6 +35,8 @@ public struct SVGAsset: Identifiable, Equatable, Sendable {
     public var edited: Data?
     public var elementEdits = SVGElementEditing.History()
     public var canvasEdit: SVGCanvas.State?
+    public var artworkEdit: SVGArtwork.Transform?
+    public var sizing: SVGArtwork.Sizing?
     public var optimised: OptimisedSVG?
     public var overrides = Overrides()
     public var tags: [String] = []
@@ -46,6 +48,7 @@ public struct SVGAsset: Identifiable, Equatable, Sendable {
     public var error: String?
     public var needsOptimisation = true
     public let fingerprint: String
+    public let originalInspection: SVGInspection
     public var inspection: SVGInspection
 
     public init(id: UUID = UUID(), name: String, data: Data, sourcePath: String? = nil,
@@ -60,10 +63,16 @@ public struct SVGAsset: Identifiable, Equatable, Sendable {
         self.importedAt = importedAt
         self.modifiedAt = importedAt
         self.fingerprint = Self.digest(data)
-        self.inspection = inspection ?? ((try? SVGDocument.inspect(data)) ?? .unavailable)
+        let originalInspection = inspection ?? ((try? SVGDocument.inspect(data)) ?? .unavailable)
+        self.originalInspection = originalInspection
+        self.inspection = originalInspection
     }
 
     public var working: Data { edited ?? original }
+
+    public var hasManualEdits: Bool {
+        edited != nil || canvasEdit != nil || artworkEdit != nil || !elementEdits.isEmpty
+    }
 
     public func data(for version: SVGVersion) -> Data? {
         switch version {

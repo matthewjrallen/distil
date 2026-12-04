@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0
+
+- Edit canvas and artwork dimensions independently in SVG user units. Each aspect ratio lock captures the current ratio and works per file in a selection.
+- Centre, align, scale, fit or fill artwork, and fit or square the canvas. The live preview shows original and current dimensions, optional guides and clipping warnings.
+- Reset to the exact imported SVG and re-optimise with current settings. Reset the canvas, artwork size, artwork position, colours or file optimisation settings individually.
+- Bulk sizing and resets are undoable as one action. Saved projects and restored Quick Workspaces retain sizing preferences and artwork transforms.
+
 ## 0.4.0
 
 - Added **Canvas** in Detail and **Edit Canvas…** for bulk editing. Extend, fit, align, pad, or explicitly crop the viewBox independently of the artwork.

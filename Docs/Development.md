@@ -20,6 +20,12 @@ The interface is native. Detailed rasterisation uses WebKit's SVG image mode wit
 
 XML edits use Foundation XML with external entity loading disabled. Documents with custom DTD entities or internal subsets are rejected. Exact-paint edits affect explicitly matching fill or stroke attributes and preserve embedded style rules and gradients. Built-in Safe and Balanced settings preserve IDs, namespaces, viewBox, titles and descriptions. Rendering and accessibility still require representative review for a release.
 
+## Canvas and artwork editing
+
+Canvas changes write the root viewport attributes. Artwork changes compose a matrix on each outermost drawing branch, preserving drawing order and keeping definitions, CSS hierarchy, and path data in place. Scale offsets and explicit placement are tracked independently. WebKit measures the unscaled artwork, and the proposed bounds are calculated from that measurement. When a reliable measurement or transform is unavailable, the editor shows the reason.
+
+The optimisation job removes Distil’s artwork matrix before running SVGO, then reapplies it at full precision to the optimised drawing branches. The existing canvas attribute checks still apply, and edited canvas attributes are restored to the output where compatible. The project manifest stores the artwork transform, axis locks, captured ratios and alignment using optional keys for schema-1 compatibility. Undo and Redo continue to use in-memory workspace snapshots.
+
 ## Distribution boundaries
 
 Developer ID builds use the Hardened Runtime and bundled Sparkle helpers. App Sandbox is disabled in this configuration. A sandboxed edition would need persistent security-scoped bookmarks for the optional exports back to source folders and a separate evaluation of Sparkle’s sandboxed installer services. The app requests file access through native panels and uses local files and app-specific Application Support storage. The preview renderer and optimiser do not use external services.

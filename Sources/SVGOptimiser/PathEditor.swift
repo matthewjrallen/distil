@@ -54,6 +54,8 @@ struct PathEditor: View {
 
     private var toolbar: some View {
         HStack(spacing: 9) {
+            Button("Reset to Original") { model.requestReset(.allEdits, for: [asset]) }
+                .disabled(!model.canReset(.allEdits, in: [asset]))
             Button { showElements.toggle() } label: {
                 Label("Elements", systemImage: "square.3.layers.3d")
             }.help(showElements ? "Hide element hierarchy" : "Show element hierarchy")

@@ -130,6 +130,8 @@ public actor ProjectStore {
             var edited: String?
             var elementEdits: SVGElementEditing.History?
             var canvasEdit: SVGCanvas.State?
+            var artworkEdit: SVGArtwork.Transform?
+            var sizing: SVGArtwork.Sizing?
             var optimised: String?
             var optimisedWith: Optimisation?
             var engineVersion: String?
@@ -190,8 +192,8 @@ public actor ProjectStore {
                 id: asset.id, originalName: asset.originalName, name: asset.name,
                 original: saveBlob(asset.original, hash: asset.fingerprint),
                 edited: asset.edited.map { try saveBlob($0) },
-                elementEdits: asset.elementEdits.editedElements.isEmpty ? nil : asset.elementEdits,
-                canvasEdit: asset.canvasEdit,
+                elementEdits: asset.elementEdits.isEmpty ? nil : asset.elementEdits,
+                canvasEdit: asset.canvasEdit, artworkEdit: asset.artworkEdit, sizing: asset.sizing,
                 optimised: asset.optimised.map { try saveBlob($0.data) },
                 optimisedWith: asset.optimised?.configuration, engineVersion: asset.optimised?.engineVersion,
                 overrides: asset.overrides, sourcePath: portable ? nil : asset.sourcePath,
@@ -278,11 +280,14 @@ public actor ProjectStore {
             let inspection = (try? SVGDocument.inspect(edited ?? original)) ?? .unavailable
             var asset = SVGAsset(id: item.id, name: item.originalName, data: original,
                                  sourcePath: portable ? nil : item.sourcePath, relativeDirectory: item.relativeDirectory,
-                                 importedAt: item.importedAt, inspection: inspection)
+                                 importedAt: item.importedAt, inspection: edited == nil ? inspection : nil)
+            asset.inspection = inspection
             asset.name = item.name
             asset.edited = edited
             asset.elementEdits = item.elementEdits ?? SVGElementEditing.History()
             asset.canvasEdit = item.canvasEdit
+            asset.artworkEdit = item.artworkEdit
+            asset.sizing = item.sizing
             if let hash = item.optimised, let config = item.optimisedWith, let version = item.engineVersion {
                 try config.validate()
                 asset.optimised = .init(data: try loadBlob(hash), configuration: config, engineVersion: version)

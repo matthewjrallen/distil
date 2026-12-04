@@ -41,6 +41,18 @@
 			lastKnownFileType = sourcecode.swift;
 			sourceTree = "<group>";
 		};
+		0D3A39E5F07FB2E69D17CA32 = {
+			isa = PBXFileReference;
+			path = CanvasSizingControls.swift;
+			lastKnownFileType = sourcecode.swift;
+			sourceTree = "<group>";
+		};
+		2E0839FC0D338239753CEFE6 = {
+			isa = PBXFileReference;
+			path = CanvasSizingPlan.swift;
+			lastKnownFileType = sourcecode.swift;
+			sourceTree = "<group>";
+		};
 		DCB141B418B7D4FC3AB2D3E4 = {
 			isa = PBXFileReference;
 			path = DetailView.swift;
@@ -140,6 +152,8 @@
 				04270209F34F3286A7400A00,
 				8A2314735865FEF49E46D6FA,
 				23BFFCDF69E2B596B6F80B77,
+				0D3A39E5F07FB2E69D17CA32,
+				2E0839FC0D338239753CEFE6,
 				DCB141B418B7D4FC3AB2D3E4,
 				BA5C58E0BA20BBE8913ED70F,
 				0A3C5592A732116B3BEAF331,
@@ -182,6 +196,14 @@
 		5CD2CCA8B326DBC06CA75755 = {
 			isa = PBXBuildFile;
 			fileRef = 23BFFCDF69E2B596B6F80B77;
+		};
+		C1D7AB93BD4060A9DF476155 = {
+			isa = PBXBuildFile;
+			fileRef = 0D3A39E5F07FB2E69D17CA32;
+		};
+		B32A392EFB0E808F9F671455 = {
+			isa = PBXBuildFile;
+			fileRef = 2E0839FC0D338239753CEFE6;
 		};
 		75570A17225281268B00A2AB = {
 			isa = PBXBuildFile;
@@ -255,6 +277,12 @@
 			lastKnownFileType = sourcecode.swift;
 			sourceTree = "<group>";
 		};
+		A22DC85EC94D9DE8EFA7C26F = {
+			isa = PBXFileReference;
+			path = SVGArtworkTests.swift;
+			lastKnownFileType = sourcecode.swift;
+			sourceTree = "<group>";
+		};
 		29AB650FF823D9797B130DE8 = {
 			isa = PBXFileReference;
 			path = SVGCanvasTests.swift;
@@ -278,6 +306,7 @@
 			children = (
 				96452FC9898EC1DEBDF9518A,
 				1C0BC981E4304A7E239A2866,
+				A22DC85EC94D9DE8EFA7C26F,
 				29AB650FF823D9797B130DE8,
 				8E4406E4E55DD6012669F8A9,
 				C9C939F878BF9E002DBABB0B,
@@ -292,6 +321,10 @@
 		724DA705704965A1A0F2F88E = {
 			isa = PBXBuildFile;
 			fileRef = 1C0BC981E4304A7E239A2866;
+		};
+		CB843FF2B3CDCC055670E08D = {
+			isa = PBXBuildFile;
+			fileRef = A22DC85EC94D9DE8EFA7C26F;
 		};
 		42DF5D3FF4867EA7F3BC16B7 = {
 			isa = PBXBuildFile;
@@ -412,8 +445,8 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				CURRENT_PROJECT_VERSION = 8;
-				MARKETING_VERSION = 0.4.0;
+				CURRENT_PROJECT_VERSION = 9;
+				MARKETING_VERSION = 0.5.0;
 			};
 			name = Debug;
 		};
@@ -433,8 +466,8 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				CURRENT_PROJECT_VERSION = 8;
-				MARKETING_VERSION = 0.4.0;
+				CURRENT_PROJECT_VERSION = 9;
+				MARKETING_VERSION = 0.5.0;
 			};
 			name = Release;
 		};
@@ -456,6 +489,8 @@
 				1125ABE06ED5521F70ACF355,
 				4831B9B3ECD0D4FDCC32D39E,
 				5CD2CCA8B326DBC06CA75755,
+				C1D7AB93BD4060A9DF476155,
+				B32A392EFB0E808F9F671455,
 				75570A17225281268B00A2AB,
 				A7255B7C5B2EC1825477B83F,
 				FDBEF8BFD76316BEC679F8C1,
@@ -556,6 +591,7 @@
 			files = (
 				A1A0177B0246278E28CD8C76,
 				724DA705704965A1A0F2F88E,
+				CB843FF2B3CDCC055670E08D,
 				42DF5D3FF4867EA7F3BC16B7,
 				F29C84C7A0375B7C5DF2498D,
 				DB2A5369423995C033353AC3,

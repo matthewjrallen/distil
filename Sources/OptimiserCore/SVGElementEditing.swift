@@ -35,13 +35,26 @@ public enum SVGElementEditing {
         }
 
         var elements: [String: Element] = [:]
+        struct Paint: Codable, Equatable, Sendable {
+            var original: String?
+            var applied: String?
+        }
+
+        var paints: [String: [Property: Paint]]?
         public init() {}
         public var editedElements: Set<String> { Set(elements.keys) }
+        public var isEmpty: Bool { elements.isEmpty && paints?.isEmpty != false }
+        public var hasColourEdits: Bool {
+            paints?.isEmpty == false || elements.values.contains {
+                $0.properties[.fill] != nil || $0.properties[.stroke] != nil
+            }
+        }
     }
 
     public enum Edit: Sendable {
         case set([String: [Property: String]])
         case reset(Set<String>?)
+        case resetColours
     }
 
     public struct Result: Sendable {
@@ -63,6 +76,8 @@ public enum SVGElementEditing {
         switch edit {
         case .set(let changes): ids = Set(changes.keys)
         case .reset(let selected): ids = next.editedElements.intersection(selected ?? next.editedElements)
+        case .resetColours:
+            ids = Set(next.elements.filter { $0.value.properties.keys.contains(where: colourProperties.contains) }.keys)
         }
         var visited = Set<String>()
         var stack = children(of: root, at: "")
@@ -93,20 +108,77 @@ public enum SVGElementEditing {
                     next.elements[id] = item
                     SVGDocument.set(element, "style", declarations.source)
                 }
-            case .reset:
-                guard let item = next.elements.removeValue(forKey: id) else { continue }
-                for (property, entry) in item.properties.sorted(by: { $0.key.rawValue < $1.key.rawValue }) {
-                    guard declarations.values(for: property) == [entry.applied] else { continue }
+            case .reset, .resetColours:
+                guard var item = next.elements[id] else { continue }
+                let properties = item.properties.keys.sorted { $0.rawValue < $1.rawValue }
+                for property in properties {
+                    if case .resetColours = edit, !colourProperties.contains(property) { continue }
+                    guard let entry = item.properties.removeValue(forKey: property),
+                          declarations.values(for: property) == [entry.applied] else { continue }
                     declarations.replace(property, with: entry.original)
                 }
+                next.elements[id] = item.properties.isEmpty ? nil : item
                 let updated = declarations.source
                 SVGDocument.set(element, "style", updated.isEmpty && !item.hadStyle ? nil : updated)
             }
         }
         guard visited == ids else { throw SVGError.message("The SVG structure changed. Select the elements again.") }
+        if case .resetColours = edit, let paints = next.paints {
+            for (node, key) in paintNodes(root) {
+                for (property, entry) in paints[key] ?? [:] {
+                    let name = property.rawValue
+                    if node.attribute(forName: name)?.stringValue == entry.applied {
+                        SVGDocument.set(node, name, entry.original)
+                    }
+                }
+            }
+            next.paints = nil
+        }
         let output = next == history ? source : Data(document.xmlString(options: [.nodePreserveWhitespace, .nodePreserveCDATA]).utf8)
         try Task.checkCancellation()
         return Result(data: output, inspection: try SVGDocument.inspect(output), history: next)
+    }
+
+    private static let colourProperties: [Property] = [.fill, .stroke]
+
+    public static func trackingPaint(from before: Data, to after: Data, history: History) throws -> History {
+        let (_, oldRoot) = try SVGDocument.parse(before)
+        let (_, newRoot) = try SVGDocument.parse(after)
+        let old = paintNodes(oldRoot), new = paintNodes(newRoot)
+        guard old.count == new.count else { throw SVGError.message("The SVG structure changed during paint replacement.") }
+        var result = history
+        var paints = history.paints ?? [:]
+        for ((prior, key), (node, _)) in zip(old, new) {
+            for property in colourProperties {
+                let value = prior.attribute(forName: property.rawValue)?.stringValue
+                let replacement = node.attribute(forName: property.rawValue)?.stringValue
+                guard replacement != value else { continue }
+                let original = paints[key]?[property].map(\.original) ?? value
+                if original == replacement {
+                    paints[key]?[property] = nil
+                    if paints[key]?.isEmpty == true { paints[key] = nil }
+                } else {
+                    paints[key, default: [:]][property] = .init(original: original, applied: replacement)
+                }
+            }
+        }
+        result.paints = paints.isEmpty ? nil : paints
+        return result
+    }
+
+    private static func paintNodes(_ root: XMLElement) -> [(XMLElement, String)] {
+        var pending = [(root, "")]
+        var result: [(XMLElement, String)] = []
+        while let (node, key) = pending.popLast() {
+            result.append((node, key))
+            let children = (node.children ?? []).compactMap { $0 as? XMLElement }.filter {
+                $0.uri == root.uri && !["title", "desc", "metadata"].contains($0.localName ?? "")
+            }
+            for (index, child) in children.enumerated().reversed() {
+                pending.append((child, "\(key).\(index)"))
+            }
+        }
+        return result
     }
 
     private static func children(of parent: XMLElement, at path: String) -> [(XMLElement, String)] {

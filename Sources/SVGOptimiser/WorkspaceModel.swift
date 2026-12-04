@@ -243,34 +243,45 @@ final class WorkspaceModel {
         status = "Imported \(accepted.count) · \(duplicates) duplicate\(duplicates == 1 ? "" : "s") skipped"
     }
 
-    func change(_ title: String, _ edit: (inout Workspace) throws -> Void) rethrows {
+    func change(_ title: String, optimiseOnRedo: Set<UUID> = [], _ edit: (inout Workspace) throws -> Void) rethrows {
         let old = workspace
         var updated = workspace
         try edit(&updated)
         guard updated != old else { return }
-        recordUndo(old, title: title)
+        recordUndo(old, title: title, optimiseOnInverse: optimiseOnRedo)
         workspace = updated
         workspace.modifiedAt = .now
         scheduleSave()
     }
 
-    private func recordUndo(_ snapshot: Workspace, title: String) {
+    private func recordUndo(_ snapshot: Workspace, title: String, optimiseWhenRestored: Set<UUID> = [],
+                            optimiseOnInverse: Set<UUID> = []) {
         let group = !undo.isUndoing && !undo.isRedoing
         if group { undo.beginUndoGrouping() }
         undo.registerUndo(withTarget: self) { target in
-            MainActor.assumeIsolated { target.restore(snapshot, title: title) }
+            MainActor.assumeIsolated {
+                target.restore(snapshot, title: title, optimiseWhenRestored: optimiseWhenRestored,
+                               optimiseOnInverse: optimiseOnInverse)
+            }
         }
         undo.setActionName(title)
         if group { undo.endUndoGrouping() }
     }
 
-    private func restore(_ snapshot: Workspace, title: String) {
-        recordUndo(workspace, title: title)
+    private func restore(_ snapshot: Workspace, title: String, optimiseWhenRestored: Set<UUID>,
+                         optimiseOnInverse: Set<UUID>) {
+        recordUndo(workspace, title: title, optimiseWhenRestored: optimiseOnInverse,
+                   optimiseOnInverse: optimiseWhenRestored)
         cancelProcessing()
         workspace = snapshot
         selection.formIntersection(workspace.assets.map(\.id))
         scheduleSave()
-        queuePending()
+        if preferences.automatic {
+            queuePending()
+        } else if !optimiseWhenRestored.isEmpty {
+            let pending = workspace.assets.filter { optimiseWhenRestored.contains($0.id) && $0.needsOptimisation }
+            enqueue(Set(pending.map(\.id)), debounce: false)
+        }
     }
 
     func removeSelection() {
@@ -282,19 +293,129 @@ final class WorkspaceModel {
         selection.removeAll()
     }
 
-    func resetEdits(_ assets: [SVGAsset], includingSettings: Bool = false) {
-        let targets = Set(assets.map(\.id))
-        change("Restore Original SVG") { snapshot in
-            for index in snapshot.assets.indices where targets.contains(snapshot.assets[index].id) {
-                snapshot.assets[index].edited = nil
-                snapshot.assets[index].elementEdits = .init()
-                snapshot.assets[index].canvasEdit = nil
-                snapshot.assets[index].inspection = (try? SVGDocument.inspect(snapshot.assets[index].original)) ?? .unavailable
-                if includingSettings { snapshot.assets[index].overrides = Overrides() }
+    enum Reset: String, CaseIterable {
+        case allEdits = "Reset All Edits"
+        case canvas = "Reset Canvas"
+        case artworkSize = "Reset Artwork Size"
+        case artworkPosition = "Reset Artwork Position"
+        case colours = "Reset Colours"
+        case optimisation = "Reset Optimisation Settings"
+
+        func applies(to asset: SVGAsset) -> Bool {
+            switch self {
+            case .allEdits: asset.hasManualEdits
+            case .canvas:
+                asset.canvasEdit != nil || asset.inspection.canvasAttributes != asset.originalInspection.canvasAttributes ||
+                    asset.inspection.preserveAspectRatio != asset.originalInspection.preserveAspectRatio
+            case .artworkSize: asset.artworkEdit?.hasSizeEdit == true
+            case .artworkPosition: asset.artworkEdit?.hasPositionEdit == true
+            case .colours: asset.elementEdits.hasColourEdits
+            case .optimisation: !asset.overrides.isEmpty
+            }
+        }
+    }
+
+    func canReset(_ kind: Reset, in assets: [SVGAsset]) -> Bool {
+        assets.contains { kind.applies(to: $0) }
+    }
+
+    func requestReset(_ kind: Reset, for assets: [SVGAsset], onApplied: (() -> Void)? = nil) {
+        let targets = assets.filter { kind.applies(to: $0) }
+        guard !targets.isEmpty else { return }
+        let count = targets.count
+        let title = kind == .allEdits ? "Reset to Original" : kind.rawValue
+        let substantial = kind == .allEdits
+        if count > 1 || substantial {
+            let detail = kind == .allEdits
+                ? "Restore the imported SVG markup and optimise it using the current settings. You can undo this change."
+                : "Reset this property on the affected SVGs. You can undo this change."
+            let suffix = count == 1 ? " for this SVG?" : " for \(count) SVGs?"
+            guard confirm(title + suffix, detail, action: title) else { return }
+        }
+        let workspaceID = workspace.id
+        Task {
+            guard workspace.id == workspaceID else { return }
+            do {
+                try await reset(kind, in: targets)
+                onApplied?()
+            } catch is CancellationError {}
+            catch { report(title + " could not be applied", error) }
+        }
+    }
+
+    func reset(_ kind: Reset, in assets: [SVGAsset]) async throws {
+        let workspaceID = workspace.id
+        let targets = try await Task.detached(priority: .userInitiated) {
+            try Dictionary(uniqueKeysWithValues: assets.filter { kind.applies(to: $0) }.map { asset in
+                try Task.checkCancellation()
+                return (asset.id, try Self.resetAsset(asset, kind: kind))
+            })
+        }.value
+        guard !targets.isEmpty else { return }
+        let before = Dictionary(uniqueKeysWithValues: assets.map { ($0.id, $0) })
+        let matching = workspace.assets.filter { targets[$0.id] != nil }
+        guard workspace.id == workspaceID, matching.count == targets.count,
+              matching.allSatisfy({ current in
+                  guard let previous = before[current.id] else { return false }
+                  return current.working == previous.working && current.elementEdits == previous.elementEdits &&
+                      current.canvasEdit == previous.canvasEdit && current.artworkEdit == previous.artworkEdit &&
+                      current.sizing == previous.sizing && (kind != .optimisation || current.overrides == previous.overrides)
+              }) else { throw SVGError.message("The selected SVGs changed before reset. Try again.") }
+        try Task.checkCancellation()
+        let ids = Set(targets.keys)
+        change(kind.rawValue, optimiseOnRedo: kind == .allEdits ? ids : []) { snapshot in
+            for index in snapshot.assets.indices {
+                guard let result = targets[snapshot.assets[index].id] else { continue }
+                snapshot.assets[index].edited = result.edited
+                snapshot.assets[index].inspection = result.inspection
+                snapshot.assets[index].elementEdits = result.elementEdits
+                snapshot.assets[index].canvasEdit = result.canvasEdit
+                snapshot.assets[index].artworkEdit = result.artworkEdit
+                snapshot.assets[index].sizing = result.sizing
+                if kind == .optimisation { snapshot.assets[index].overrides = .init() }
                 markPending(&snapshot.assets[index])
             }
         }
-        refreshProcessing(targets)
+        if kind == .allEdits { enqueue(ids, debounce: false) }
+        else { refreshProcessing(ids) }
+    }
+
+    private nonisolated static func resetAsset(_ asset: SVGAsset, kind: Reset) throws -> SVGAsset {
+        var result = asset
+        var data = asset.working
+        switch kind {
+        case .allEdits:
+            data = asset.original
+            result.elementEdits = .init()
+            result.canvasEdit = nil
+            result.artworkEdit = nil
+            result.sizing?.canvas.ratio = nil
+            result.sizing?.artwork.ratio = nil
+        case .canvas:
+            data = try SVGCanvas.restoringViewport(asset.originalInspection, in: data)
+            result.canvasEdit = nil
+            result.sizing?.canvas.ratio = nil
+        case .artworkSize, .artworkPosition:
+            if let previous = asset.artworkEdit {
+                var next = previous
+                if kind == .artworkSize {
+                    next.resetSize()
+                    result.sizing?.artwork.ratio = nil
+                } else { next.resetPosition() }
+                data = try SVGArtwork.replacing(previous, with: next, in: data)
+                result.artworkEdit = next.isIdentity ? nil : next
+            }
+        case .colours:
+            let colours = try SVGElementEditing.applying(.resetColours, to: data, history: result.elementEdits)
+            data = colours.data
+            result.elementEdits = colours.history
+        case .optimisation:
+            result.overrides = .init()
+        }
+        if data != asset.working { result.inspection = try SVGDocument.inspect(data) }
+        result.edited = data == asset.original ? nil : data
+        if result.sizing == .init() { result.sizing = nil }
+        return result
     }
 
     func markPending(_ asset: inout SVGAsset) {
@@ -390,7 +511,14 @@ final class WorkspaceModel {
             let metadata = try SVGDocument.inspect(data)
             change("Edit SVG Source") { snapshot in
                 guard let index = snapshot.assets.firstIndex(where: { $0.id == id }) else { return }
-                if data != snapshot.assets[index].working { snapshot.assets[index].elementEdits = .init() }
+                if data != snapshot.assets[index].working {
+                    snapshot.assets[index].elementEdits = .init()
+                    if let transform = snapshot.assets[index].artworkEdit,
+                       (try? SVGArtwork.replacing(transform, with: .init(), in: data)) == nil {
+                        snapshot.assets[index].artworkEdit = nil
+                        snapshot.assets[index].sizing?.artwork.ratio = nil
+                    }
+                }
                 Self.discardCanvasHistoryIfReplaced(&snapshot.assets[index], by: data)
                 snapshot.assets[index].edited = data == snapshot.assets[index].original ? nil : data
                 snapshot.assets[index].inspection = metadata
@@ -428,7 +556,7 @@ final class WorkspaceModel {
         }.value
     }
 
-    func applyEdits(_ data: [UUID: Data], originals: [SVGAsset]) {
+    func applyEdits(_ data: [UUID: Data], originals: [SVGAsset], edit: SVGDocument.Edit? = nil) {
         guard originals.allSatisfy({ before in workspace.assets.contains { $0.id == before.id && $0.working == before.working } }) else {
             report("Files changed", SVGError.message("Refresh the edit preview before applying it."))
             return
@@ -437,6 +565,13 @@ final class WorkspaceModel {
             try change("Edit SVG Properties") { snapshot in
                 for index in snapshot.assets.indices {
                     guard let value = data[snapshot.assets[index].id], value != snapshot.assets[index].working else { continue }
+                    switch edit {
+                    case .replacePaint, .attribute(name: "fill", value: _), .attribute(name: "stroke", value: _):
+                        let asset = snapshot.assets[index]
+                        snapshot.assets[index].elementEdits = try SVGElementEditing.trackingPaint(
+                            from: asset.working, to: value, history: asset.elementEdits)
+                    default: break
+                    }
                     Self.discardCanvasHistoryIfReplaced(&snapshot.assets[index], by: value)
                     snapshot.assets[index].edited = value == snapshot.assets[index].original ? nil : value
                     snapshot.assets[index].inspection = try SVGDocument.inspect(value)
@@ -460,18 +595,28 @@ final class WorkspaceModel {
         let matching = workspace.assets.filter { targets[$0.id] != nil }
         guard workspace.id == workspaceID, matching.count == targets.count,
               matching.allSatisfy({ current in
-                  targets[current.id].map { current.working == $0.asset.working && current.canvasEdit == $0.asset.canvasEdit } == true
+                  targets[current.id].map {
+                      current.working == $0.asset.working && current.canvasEdit == $0.asset.canvasEdit &&
+                          current.artworkEdit == $0.asset.artworkEdit && current.sizing == $0.asset.sizing
+                  } == true
               }) else { throw SVGError.message("The selected SVGs changed. Review the canvas preview again.") }
-        change("Edit SVG Canvas") { snapshot in
+        var affected = Set<UUID>()
+        change("Edit Canvas and Artwork") { snapshot in
             for index in snapshot.assets.indices {
                 guard let edit = targets[snapshot.assets[index].id] else { continue }
-                snapshot.assets[index].edited = edit.data == snapshot.assets[index].original ? nil : edit.data
+                let previous = snapshot.assets[index]
+                snapshot.assets[index].edited = edit.data == previous.original ? nil : edit.data
                 snapshot.assets[index].inspection = edit.inspection
                 snapshot.assets[index].canvasEdit = edit.state
-                markPending(&snapshot.assets[index])
+                snapshot.assets[index].artworkEdit = edit.artworkEdit
+                snapshot.assets[index].sizing = edit.sizing
+                if previous.working != edit.data || previous.canvasEdit != edit.state || previous.artworkEdit != edit.artworkEdit {
+                    affected.insert(previous.id)
+                    markPending(&snapshot.assets[index])
+                }
             }
         }
-        refreshProcessing(Set(targets.keys))
+        refreshProcessing(affected)
     }
 
     func canvasOptimisationConflict(for asset: SVGAsset, attributes: SVGCanvas.Attributes? = nil) -> String? {
@@ -565,6 +710,7 @@ final class WorkspaceModel {
         let source: Data
         let configuration: Optimisation
         let canvas: SVGCanvas.Attributes?
+        let artwork: SVGArtwork.Transform?
     }
 
     private struct Outcome: Sendable {
@@ -589,7 +735,7 @@ final class WorkspaceModel {
                 SVGCanvas.Attributes(viewBox: asset.inspection.viewBox, width: asset.inspection.width, height: asset.inspection.height)
             }
             return Job(id: asset.id, revision: revision, source: asset.working,
-                       configuration: asset.configuration(in: workspace), canvas: canvas)
+                       configuration: asset.configuration(in: workspace), canvas: canvas, artwork: asset.artworkEdit)
         }
         if !conflicts.isEmpty {
             invalidate(Set(conflicts.keys))
@@ -620,12 +766,13 @@ final class WorkspaceModel {
                             let job = jobs[index]
                             let outcome: Outcome
                             do {
-                                var value = try await engine.optimise(job.source, configuration: job.configuration, assetID: job.id)
-                                if let canvas = job.canvas {
-                                    value = try OptimisedSVG(data: SVGCanvas.preserving(canvas, in: value.data),
-                                                             configuration: value.configuration, engineVersion: value.engineVersion)
-                                }
-                                outcome = Outcome(job: job, value: value)
+                                let transform = job.artwork ?? .init()
+                                let source = try SVGArtwork.replacing(transform, with: .init(), in: job.source)
+                                let value = try await engine.optimise(source, configuration: job.configuration, assetID: job.id)
+                                var data = try SVGArtwork.replacing(.init(), with: transform, in: value.data)
+                                if let canvas = job.canvas { data = try SVGCanvas.preserving(canvas, in: data) }
+                                outcome = Outcome(job: job, value: .init(data: data, configuration: value.configuration,
+                                                                        engineVersion: value.engineVersion))
                             } catch is CancellationError { return }
                             catch { outcome = Outcome(job: job, error: error.localizedDescription) }
                             guard !Task.isCancelled else { return }

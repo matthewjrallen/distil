@@ -20,6 +20,8 @@ struct CanvasComparison: View {
     let guides: Bool
     let showsArtwork: Bool
     let centres: Bool
+    var showsPadding = false
+    var showsPosition = false
     let zoom: Double
     @Binding var pan: CGSize
     let resize: ((Edge, Double) -> Void)?
@@ -81,8 +83,8 @@ struct CanvasComparison: View {
     private func artwork(_ data: Data, box: SVGCanvas.Box, size: CGSize, allowingResize: Bool) -> some View {
         let current = imageInput.beforeBox
         let proposed = imageInput.afterBox
-        let art = review.artwork.box
-        let world = [current, proposed, art].compactMap { $0 }.reduce(box) { $0.union($1) }
+        let art = allowingResize ? review.proposedArtwork : review.artwork.box
+        let world = [current, proposed, review.artwork.box, review.proposedArtwork].compactMap { $0 }.reduce(box) { $0.union($1) }
         let translation = CGSize(width: pan.width + panPreview.width, height: pan.height + panPreview.height)
         let transform = Projection(world: world.isValid ? world : box, size: size, zoom: zoom, pan: translation)
         let area = transform.rect(box)
@@ -96,7 +98,26 @@ struct CanvasComparison: View {
                     if let current { outline(transform.rect(current), in: context, color: .secondary, dash: [3, 3]) }
                     if let proposed { outline(transform.rect(proposed), in: context, color: .accentColor, dash: [6, 3]) }
                 }
+                if showsPadding, let art {
+                    let painted = area.intersection(transform.rect(art))
+                    var padding = Path(area)
+                    if !painted.isNull { padding.addRect(painted) }
+                    context.fill(padding, with: .color(.accentColor.opacity(0.14)), style: FillStyle(eoFill: true))
+                }
                 if showsArtwork, let art { outline(transform.rect(art), in: context, color: .orange, dash: [2, 3]) }
+                if showsPosition, let art {
+                    let frame = transform.rect(art)
+                    let alignment = (allowingResize ? review.sizing : review.asset.sizing)?.anchor ?? .centre
+                    let anchor = CGPoint(x: frame.minX + frame.width * CGFloat(alignment.rawValue % 3) / 2,
+                                         y: frame.minY + frame.height * CGFloat(alignment.rawValue / 3) / 2)
+                    var offset = Path()
+                    offset.move(to: CGPoint(x: area.minX, y: area.minY))
+                    offset.addLine(to: CGPoint(x: frame.minX, y: area.minY))
+                    offset.addLine(to: CGPoint(x: frame.minX, y: frame.minY))
+                    context.stroke(offset, with: .color(.orange.opacity(0.75)), style: StrokeStyle(dash: [3, 3]))
+                    context.fill(Path(ellipseIn: CGRect(x: anchor.x - 3, y: anchor.y - 3, width: 6, height: 6)),
+                                 with: .color(.orange))
+                }
                 if centres {
                     let bounds = transform.rect(proposed ?? box)
                     var path = Path()

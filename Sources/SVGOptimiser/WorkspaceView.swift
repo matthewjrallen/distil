@@ -364,6 +364,7 @@ struct WorkspaceView: View {
                     ForEach(model.preferences.presets) { preset in Button(preset.name) { model.applyPreset(preset) } }
                 }
                 Button("Search Assets") { model.searchRequested += 1 }.disabled(model.workspace.assets.isEmpty)
+                Menu("Reset Across Workspace") { SVGResetActions(model: model, assets: model.workspace.assets) }
             } label: { Label("Workspace Actions", systemImage: "ellipsis.circle") }
             Button { model.preferences.inspector.toggle() } label: {
                 Label("Inspector", systemImage: "sidebar.trailing")

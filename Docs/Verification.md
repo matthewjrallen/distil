@@ -1,5 +1,11 @@
 # Verification
 
+## Distil 0.5.0
+
+- All 56 Swift tests passed on the Apple Silicon development Mac. The added cases cover per-file aspect ratio locks, fractional sizes, alignment and placement, independent resets, clipping and padding, bulk Undo and Redo, legacy project manifests, Quick Workspace and project reopen, and rendered SVGO export bounds.
+- SVGO 4.1.0 matched across Node.js, the browser bundle and JavaScriptCore on 12 fixture/configuration combinations and rejected invalid input.
+- The Universal personal prerelease uses build 9 and the established prerelease Sparkle feed. Use the release assets and SHA-256 checksums together.
+
 ## Run on the development Mac
 
 - Swift Package Manager compiled the app for a macOS 15 deployment target using the macOS 26.5 SDK. The host was Apple Silicon with macOS 27.0.1 and Command Line Tools.

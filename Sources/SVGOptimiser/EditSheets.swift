@@ -93,7 +93,7 @@ struct PropertySheet: View {
                     }
                 }.disabled(busy || assets.isEmpty)
                 Button("Apply to \(assets.count) Files") {
-                    model.applyEdits(preview, originals: assets)
+                    model.applyEdits(preview, originals: assets, edit: operation)
                     dismiss()
                 }.keyboardShortcut(.defaultAction).disabled(preview.isEmpty || busy)
             }

@@ -172,20 +172,19 @@ struct OptimisationInspector: View {
                     LabeledContent("Result engine", value: "SVGO " + result.engineVersion)
                 }
             }
-            Button("Edit SVG Properties…") { model.showingProperties = true }
-            Button("Edit Canvas…") { model.showingCanvas = true }
-            Button("Rename…") { model.showingRename = true }
-            TextField("Tags, separated by commas", text: $tags).onSubmit { model.assignTags(tags) }
-            Button("Set Tags") { model.assignTags(tags) }
+            Group {
+                Button("Edit SVG Properties…") { model.showingProperties = true }
+                Button("Edit Canvas and Artwork…") { model.showingCanvas = true }
+                Button("Rename…") { model.showingRename = true }
+                TextField("Tags, separated by commas", text: $tags).onSubmit { model.assignTags(tags) }
+                Button("Set Tags") { model.assignTags(tags) }
+            }.disabled(model.selection.isEmpty)
             Divider()
-            Button("Restore Selected Originals") { model.resetEdits(model.selected) }
-            Button("Revert Selected Edits and Settings") { model.resetEdits(model.selected, includingSettings: true) }
-            Button("Revert All Edits and Settings") {
-                if model.confirm("Revert all SVGs?", "This restores the imported artwork and workspace settings for every file.", action: "Revert All") {
-                    model.resetEdits(model.workspace.assets, includingSettings: true)
-                }
-            }
-        }.disabled(model.selection.isEmpty)
+            Button("Reset to Original") { model.requestReset(.allEdits, for: model.selected) }
+                .disabled(!model.canReset(.allEdits, in: model.selected))
+            Menu("Reset Selected Edits") { SVGResetActions(model: model, assets: model.selected) }
+            Menu("Reset Across Workspace") { SVGResetActions(model: model, assets: model.workspace.assets) }
+        }
     }
 
     private var footer: some View {
@@ -200,7 +199,14 @@ struct OptimisationInspector: View {
                         }
                     }
                     Divider()
-                    Button(model.selection.isEmpty ? "Reset Workspace Defaults" : "Remove File Overrides") { model.clearOverrides() }
+                    if model.selection.isEmpty {
+                        Button("Reset Workspace Defaults") { model.clearOverrides() }
+                            .disabled(model.workspace.configuration == model.preferences.defaultPreset.configuration &&
+                                      model.workspace.presetName == model.preferences.defaultPreset.name)
+                    } else {
+                        Button("Reset Optimisation Settings") { model.requestReset(.optimisation, for: model.selected) }
+                            .disabled(!model.canReset(.optimisation, in: model.selected))
+                    }
                 }.menuStyle(.borderlessButton)
                 Spacer()
                 if !model.preferences.automatic { Text("Manual").font(.caption).foregroundStyle(.secondary) }
