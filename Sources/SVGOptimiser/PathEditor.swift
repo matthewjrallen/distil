@@ -388,7 +388,7 @@ private struct PathPaintControl: View {
             }
             Text(detail + " · " + origin).font(.caption).foregroundStyle(.secondary).lineLimit(2).help(detail)
             HStack(spacing: 6) {
-                ColorPicker(title, selection: Binding(get: { picked }, set: choose), supportsOpacity: true)
+                ColorPicker(title, selection: $picked, supportsOpacity: true)
                     .labelsHidden().accessibilityLabel("\(title) colour picker")
                 TextField(value == nil ? "Mixed" : "Hex colour", text: $hex)
                     .textFieldStyle(.roundedBorder).font(.system(.caption, design: .monospaced))
@@ -425,6 +425,7 @@ private struct PathPaintControl: View {
             hex = value.flatMap(PathColour.hex) ?? ""
             if let colour = PathColour.color(hex) { picked = colour }
         }
+        .onChange(of: picked) { choose(picked) }
         .onDisappear { pickerTask?.cancel() }
     }
 
@@ -433,11 +434,11 @@ private struct PathPaintControl: View {
     }
 
     private func choose(_ colour: Color) {
-        picked = colour
         guard let native = NSColor(colour).usingColorSpace(.sRGB) else { return }
-        hex = PathColour.encode([native.redComponent, native.greenComponent, native.blueComponent, native.alphaComponent]
+        let value = PathColour.encode([native.redComponent, native.greenComponent, native.blueComponent, native.alphaComponent]
             .map { Int((min(1, max(0, $0)) * 255).rounded()) })
-        let value = hex
+        guard PathColour.components(hex) != PathColour.components(value) else { return }
+        hex = value
         pickerTask?.cancel()
         pickerTask = Task {
             do { try await Task.sleep(for: .milliseconds(110)) }
