@@ -120,4 +120,15 @@ struct SVGCanvasTests {
         #expect(try SVGCanvas.inspect(changed).attributes.viewBox == "-20 -70 240 240")
         #expect(try SVGCanvas.replacing(attrs, in: changed) == changed)
     }
+
+    @Test func relativeGeometryRequiresReviewEvenWithoutAnArtworkMeasurement() throws {
+        let source = Data(#"<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100" viewBox="0 0 200 100"><circle cx="50%" cy="50" r="18"/></svg>"#.utf8)
+        let info = try SVGCanvas.inspect(source)
+        var request = SVGCanvas.Request()
+        request.aspect = .square
+        let change = try SVGCanvas.plan(request, current: info, baseline: info.attributes, original: info.attributes,
+                                        artwork: .init(), prefersResponsive: false)
+        #expect(change.requiresConfirmation)
+        #expect(change.warnings.contains { $0.contains("depends on the viewport") })
+    }
 }

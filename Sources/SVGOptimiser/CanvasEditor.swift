@@ -80,7 +80,7 @@ struct CanvasEditor: View {
         .confirmationDialog("Apply the proposed canvas?", isPresented: $confirmation) {
             Button("Apply Canvas", role: .destructive) { apply() }
         } message: {
-            Text("The new viewport can clip artwork or change which portions are visible. The SVG elements and imported original are preserved.")
+            Text("The new viewport can clip artwork or change viewport-relative geometry. The SVG elements and imported original are preserved.")
         }
         .alert(presetID == nil ? "Save Canvas Preset" : "Rename Canvas Preset", isPresented: $naming) {
             TextField("Name", text: $presetName)
@@ -143,6 +143,10 @@ struct CanvasEditor: View {
                         HStack(spacing: 8) {
                             Text(row.asset.name).lineLimit(1)
                             Spacer(minLength: 4)
+                            if row.requiresConfirmation {
+                                Image(systemName: "exclamationmark.triangle")
+                                    .foregroundStyle(.orange).help(row.warnings.joined(separator: "\n"))
+                            }
                             Text(row.error ?? row.proposed?.box.map(CanvasComparison.dimensions) ?? "Original dimensions")
                                 .foregroundStyle(row.error == nil ? Color.secondary : Color.orange)
                                 .lineLimit(1).help(row.error ?? "")

@@ -70,6 +70,7 @@ public enum SVGCanvas {
         public let attributes: Attributes
         public let preserveAspectRatio: String?
         public let hasInlineViewportSize: Bool
+        public var viewportDependentGeometry = false
     }
 
     public struct Artwork: Codable, Equatable, Sendable {
@@ -248,7 +249,8 @@ public enum SVGCanvas {
         return Info(attributes: attributes(of: root),
                     preserveAspectRatio: root.attribute(forName: "preserveAspectRatio")?.stringValue,
                     hasInlineViewportSize: style.range(of: #"(?i)(?:^|;)\s*(?:width|height)\s*:"#,
-                                                       options: .regularExpression) != nil)
+                                                       options: .regularExpression) != nil,
+                    viewportDependentGeometry: usesViewportGeometry(root))
     }
 
     public static func plan(_ request: Request, current: Info, baseline: Attributes, original: Attributes,
@@ -352,6 +354,10 @@ public enum SVGCanvas {
         if current.hasInlineViewportSize {
             warnings.append("Inline CSS on the SVG root can override the width or height attributes.")
         }
+        if current.viewportDependentGeometry && result != current.attributes {
+            warnings.append("Some geometry depends on the viewport. Review the preview for changes to its rendered size or position.")
+            requiresConfirmation = true
+        }
         return Plan(attributes: result, box: box, warnings: warnings, requiresConfirmation: requiresConfirmation)
     }
 
@@ -428,5 +434,31 @@ public enum SVGCanvas {
         Attributes(viewBox: root.attribute(forName: "viewBox")?.stringValue,
                    width: root.attribute(forName: "width")?.stringValue,
                    height: root.attribute(forName: "height")?.stringValue)
+    }
+
+    private static let geometryNames: Set<String> = [
+        "x", "y", "x1", "x2", "y1", "y2", "width", "height", "rx", "ry", "r", "cx", "cy", "stroke-width", "transform"
+    ]
+    private static let relativeUnit = try! NSRegularExpression(pattern: #"(?i)[0-9](?:%|(?:em|rem|ex|ch|vw|vh|vmin|vmax)\b)"#)
+    private static let relativeCSS = try! NSRegularExpression(
+        pattern: #"(?i)@(?:media|container|import)\b|(?:^|[;{])\s*(?:x|y|x1|x2|y1|y2|width|height|r|rx|ry|cx|cy|stroke-width|transform)\s*:[^;}]*[0-9](?:%|(?:em|rem|ex|ch|vw|vh|vmin|vmax)\b)"#
+    )
+
+    private static func usesViewportGeometry(_ root: XMLElement) -> Bool {
+        var pending = [root]
+        while let node = pending.popLast() {
+            if ["linearGradient", "radialGradient", "pattern", "filter", "mask", "clipPath", "marker"].contains(node.localName ?? "") { continue }
+            if node.localName == "style", contains(relativeCSS, in: node.stringValue ?? "") { return true }
+            if contains(relativeCSS, in: node.attribute(forName: "style")?.stringValue ?? "") { return true }
+            if node !== root, (node.attributes ?? []).contains(where: {
+                geometryNames.contains($0.localName ?? "") && contains(relativeUnit, in: $0.stringValue ?? "")
+            }) { return true }
+            pending.append(contentsOf: (node.children ?? []).compactMap { $0 as? XMLElement })
+        }
+        return false
+    }
+
+    private static func contains(_ expression: NSRegularExpression, in text: String) -> Bool {
+        expression.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
     }
 }
