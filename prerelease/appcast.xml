@@ -4,20 +4,22 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     <channel>
         <title>Distil</title>
         <item>
-            <title>0.6.0</title>
-            <pubDate>Fri, 04 Dec 2026 14:07:17 +0000</pubDate>
-            <sparkle:version>10</sparkle:version>
-            <sparkle:shortVersionString>0.6.0</sparkle:shortVersionString>
+            <title>0.7.0</title>
+            <pubDate>Fri, 04 Dec 2026 14:33:43 +0000</pubDate>
+            <sparkle:version>11</sparkle:version>
+            <sparkle:shortVersionString>0.7.0</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>15.0</sparkle:minimumSystemVersion>
             <description sparkle:format="markdown"><![CDATA[
-- Duplicate one or more SVGs in Grid or List with Command-D, the Edit menu, or the asset menu. Distil assigns unique filenames, selects the copies and scrolls them into view.
-- Copies retain the imported, edited and optimised SVGs, along with colour history, canvas and artwork edits, optimisation overrides and tags. Undo and Redo work on the whole selection.
+- Manage presets in a dedicated window. Edit settings in a draft, duplicate presets, reorder custom presets, and restore factory settings for built-ins.
+- Native help describes optimisation settings and plugin parameters in the workspace inspector and Preset Manager.
+- Keep classes, remove detectably unused classes, remove specific names, or remove all classes. Optional style inlining protects stylesheets and classes when Distil detects unsupported CSS.
+- View and remove class names in Edit Paths. Manual edits support Undo, Redo and Reset to Original.
 
 ]]></description>
-            <enclosure url="https://github.com/matthewjrallen/distil/releases/download/v0.6.0/Distil-0.6.0.zip" length="6355451" type="application/octet-stream" sparkle:edSignature="SiY3epHif6jiS9iFXlrz3QJS7rEYyjhxdqzSnmUEtwRWHPPj9KNuxTelwBhgXEphTniU0pui6bdoHgRhqfEfAw=="></enclosure>
+            <enclosure url="https://github.com/matthewjrallen/distil/releases/download/v0.7.0/Distil-0.7.0.zip" length="6685981" type="application/octet-stream" sparkle:edSignature="PyxOOHkb9JGpVnqjtif0ppnxvpiaHzuAQ8qpWlfwT4z3+9BZR5nyS6oDZFn1V7AtQ37I75FXvLsmn8XZazhUDQ=="></enclosure>
         </item>
     </channel>
 </rss><!-- sparkle-signatures:
-edSignature: injgCrXxfiPDkfKFWFjHarMU9wDy1wQygflk4WX1tx/O6NY7+Uusp2Tb4xXKTypUM+2MSjvTGiuP5PnqNcpqDw==
-length: 1483
+edSignature: z1SMdolCPdIwOLhlZwd8NBaAn9u94fG1R45ardjnBjCSJy0FdRGAxwVpREp7OTULy0dvA72CjgLNe5VLuqnnCw==
+length: 1680
 -->
