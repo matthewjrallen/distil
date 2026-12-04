@@ -34,7 +34,10 @@ struct WorkspaceView: View {
         }
         .navigationSplitViewStyle(.balanced)
         .navigationTitle("Distil")
-        .inspector(isPresented: Binding(get: { model.preferences.inspector }, set: { model.preferences.inspector = $0 })) {
+        .inspector(isPresented: Binding(
+            get: { model.preferences.inspector && !model.editingPaths },
+            set: { if !model.editingPaths { model.preferences.inspector = $0 } }
+        )) {
             OptimisationInspector(model: model).inspectorColumnWidth(min: 245, ideal: 277, max: 350)
         }
         .toolbar { toolbar }
@@ -213,12 +216,17 @@ struct WorkspaceView: View {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: model.preferences.thumbnailSize), spacing: 14)], spacing: 14) {
                 ForEach(model.visible) { asset in
                     AssetCard(asset: asset, model: model)
-                        .onTapGesture(count: 2) { model.choose(asset, double: true) }
-                        .onTapGesture { model.choose(asset); assetFocus = true }
+                        .onTapGesture {
+                            let event = NSApp.currentEvent
+                            let double = event?.type == .leftMouseUp && (event?.clickCount ?? 0) == 2
+                            model.choose(asset, double: double, modifiers: event?.modifierFlags ?? [])
+                            if !double { assetFocus = true }
+                        }
                         .contextMenu { AssetActions(asset: asset, model: model) }
                         .onDrag { fileProvider(asset) }
                         .accessibilityAddTraits(model.selection.contains(asset.id) ? .isSelected : [])
-                        .accessibilityAction { model.focus(asset.id); model.setLayout(.detail) }
+                        .accessibilityAction { model.choose(asset, modifiers: []); assetFocus = true }
+                        .accessibilityAction(named: Text("Open Detail")) { model.choose(asset, double: true) }
                 }
             }.padding(20)
         }
@@ -355,7 +363,7 @@ struct WorkspaceView: View {
             } label: { Label("Workspace Actions", systemImage: "ellipsis.circle") }
             Button { model.preferences.inspector.toggle() } label: {
                 Label("Inspector", systemImage: "sidebar.trailing")
-            }.help("Toggle inspector")
+            }.help("Toggle optimisation inspector").disabled(model.editingPaths)
         }
     }
 }

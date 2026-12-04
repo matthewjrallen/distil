@@ -127,6 +127,7 @@ public actor ProjectStore {
             var name: String
             var original: String
             var edited: String?
+            var elementEdits: SVGElementEditing.History?
             var optimised: String?
             var optimisedWith: Optimisation?
             var engineVersion: String?
@@ -187,6 +188,7 @@ public actor ProjectStore {
                 id: asset.id, originalName: asset.originalName, name: asset.name,
                 original: saveBlob(asset.original, hash: asset.fingerprint),
                 edited: asset.edited.map { try saveBlob($0) },
+                elementEdits: asset.elementEdits.editedElements.isEmpty ? nil : asset.elementEdits,
                 optimised: asset.optimised.map { try saveBlob($0.data) },
                 optimisedWith: asset.optimised?.configuration, engineVersion: asset.optimised?.engineVersion,
                 overrides: asset.overrides, sourcePath: portable ? nil : asset.sourcePath,
@@ -275,6 +277,7 @@ public actor ProjectStore {
                                  importedAt: item.importedAt, inspection: inspection)
             asset.name = item.name
             asset.edited = edited
+            asset.elementEdits = item.elementEdits ?? SVGElementEditing.History()
             if let hash = item.optimised, let config = item.optimisedWith, let version = item.engineVersion {
                 try config.validate()
                 asset.optimised = .init(data: try loadBlob(hash), configuration: config, engineVersion: version)

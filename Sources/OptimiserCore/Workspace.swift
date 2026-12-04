@@ -33,6 +33,7 @@ public struct SVGAsset: Identifiable, Equatable, Sendable {
     public var name: String
     public let original: Data
     public var edited: Data?
+    public var elementEdits = SVGElementEditing.History()
     public var optimised: OptimisedSVG?
     public var overrides = Overrides()
     public var tags: [String] = []

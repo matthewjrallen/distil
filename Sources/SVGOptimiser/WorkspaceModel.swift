@@ -30,6 +30,7 @@ final class WorkspaceModel {
     var query = ""
     var filter = Filter.all
     var layout: Layout
+    var editingPaths = false
     var previewVersion: SVGVersion = .optimised
     var previewOverrides: [UUID: SVGVersion] = [:]
     var saveState = SaveState.saved
@@ -126,14 +127,17 @@ final class WorkspaceModel {
         } catch { report("Workspace restoration failed", error) }
     }
 
-    func choose(_ asset: SVGAsset, double: Bool = false) {
-        let flags = NSEvent.modifierFlags
-        selection = Selection.clicking(asset.id, ordered: visible.map(\.id), current: selection,
-                                       anchor: anchor, extending: flags.contains(.shift),
-                                       toggling: flags.contains(.command))
-        if !flags.contains(.shift) { anchor = asset.id }
+    func choose(_ asset: SVGAsset, double: Bool = false, modifiers: NSEvent.ModifierFlags = NSEvent.modifierFlags) {
+        if double {
+            focus(asset.id)
+            setLayout(.detail)
+            return
+        }
+        let extending = modifiers.contains(.shift)
+        selection = Selection.clicking(asset.id, ordered: extending ? visible.map(\.id) : [], current: selection,
+                                       anchor: anchor, extending: extending, toggling: modifiers.contains(.command))
+        if !extending { anchor = asset.id }
         focusID = asset.id
-        if double { selection = [asset.id]; setLayout(.detail) }
     }
 
     func focus(_ id: UUID) { selection = [id]; focusID = id; anchor = id }
@@ -282,6 +286,7 @@ final class WorkspaceModel {
         change("Restore Original SVG") { snapshot in
             for index in snapshot.assets.indices where targets.contains(snapshot.assets[index].id) {
                 snapshot.assets[index].edited = nil
+                snapshot.assets[index].elementEdits = .init()
                 snapshot.assets[index].inspection = (try? SVGDocument.inspect(snapshot.assets[index].original)) ?? .unavailable
                 if includingSettings { snapshot.assets[index].overrides = Overrides() }
                 markPending(&snapshot.assets[index])
@@ -383,12 +388,35 @@ final class WorkspaceModel {
             let metadata = try SVGDocument.inspect(data)
             change("Edit SVG Source") { snapshot in
                 guard let index = snapshot.assets.firstIndex(where: { $0.id == id }) else { return }
+                if data != snapshot.assets[index].working { snapshot.assets[index].elementEdits = .init() }
                 snapshot.assets[index].edited = data == snapshot.assets[index].original ? nil : data
                 snapshot.assets[index].inspection = metadata
                 markPending(&snapshot.assets[index])
             }
             refreshProcessing([id])
         } catch { report("SVG source is invalid", error) }
+    }
+
+    func editElements(_ edit: SVGElementEditing.Edit, in asset: SVGAsset) async throws {
+        let workspaceID = workspace.id
+        let result = try await Task.detached(priority: .userInitiated) {
+            try SVGElementEditing.applying(edit, to: asset.working, history: asset.elementEdits)
+        }.value
+        try Task.checkCancellation()
+        guard workspace.id == workspaceID,
+              let index = workspace.assets.firstIndex(where: { $0.id == asset.id }),
+              workspace.assets[index].working == asset.working,
+              workspace.assets[index].elementEdits == asset.elementEdits else {
+            throw SVGError.message("The SVG changed. Select the elements again.")
+        }
+        guard result.data != asset.working || result.history != asset.elementEdits else { return }
+        change("Edit SVG Appearance") { snapshot in
+            snapshot.assets[index].edited = result.data == asset.original ? nil : result.data
+            snapshot.assets[index].inspection = result.inspection
+            snapshot.assets[index].elementEdits = result.history
+            markPending(&snapshot.assets[index])
+        }
+        refreshProcessing([asset.id])
     }
 
     func prepareEdit(_ edit: SVGDocument.Edit, for assets: [SVGAsset]) async throws -> [UUID: Data] {

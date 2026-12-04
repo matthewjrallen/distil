@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100" height="80" viewBox="0 0 100 80" color="#aabbcc">
+  <style>
+    .accent { fill: #336699 !important; stroke: var(--line-colour, #112233); }
+    .overlap { fill: currentColor; }
+  </style>
+  <defs>
+    <linearGradient id="fade"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#123456"/></linearGradient>
+    <pattern id="tile" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="2" height="2" fill="pink"/></pattern>
+    <clipPath id="crop"><rect width="35" height="35"/></clipPath>
+    <symbol id="symbol"><rect width="10" height="10"/></symbol>
+  </defs>
+  <script>document.documentElement.setAttribute('data-script-ran','yes')</script>
+  <g id="translated" fill="#cc5500" transform="translate(10 8)">
+    <rect id="inherited" x="0" y="0" width="20" height="14" onload="document.documentElement.setAttribute('data-script-ran','yes')"/>
+    <g id="scaled" transform="translate(20 10) scale(2)" clip-path="url(#crop)" style="--line-colour: #223344">
+      <path id="behind" class="accent" d="M0 0h14v12H0z" style="--example: '&amp;;'; stroke-width: 2; opacity: .9"/>
+      <circle id="front" class="overlap" cx="7" cy="6" r="4"/>
+    </g>
+    <ellipse id="gradient" cx="12" cy="43" rx="10" ry="8" fill="url(#fade)"/>
+    <polygon id="pattern" points="32,35 48,35 40,53" fill="url(#tile)"/>
+    <line id="line" x1="55" y1="30" x2="70" y2="53" stroke="#336699"/>
+    <polyline id="hidden" points="64,1 75,5 74,12" visibility="hidden"/>
+  </g>
+  <rect id="other" class="accent" x="78" y="48" width="12" height="15"/>
+  <use href="#symbol" x="82" y="7"/>
+</svg>

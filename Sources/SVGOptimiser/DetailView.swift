@@ -7,7 +7,7 @@ struct AssetDetail: View {
     let model: WorkspaceModel
 
     enum Mode: String, CaseIterable, Identifiable {
-        case original = "Original", edited = "Edited", optimised = "Optimised", compare = "Compare", source = "Source", diff = "Diff"
+        case original = "Original", edited = "Edited", optimised = "Optimised", edit = "Edit Paths", compare = "Compare", source = "Source", diff = "Diff"
         var id: Self { self }
     }
 
@@ -36,10 +36,13 @@ struct AssetDetail: View {
             Divider()
             if mode == .source { sourcePanel }
             else if mode == .diff { differencePanel }
+            else if mode == .edit { PathEditor(asset: asset, model: model).id(asset.id) }
             else { previewPanel }
         }
         .onChange(of: asset.id, initial: true) { resetDraft() }
         .onChange(of: asset.working) { resetDraft() }
+        .onChange(of: mode, initial: true) { model.editingPaths = mode == .edit }
+        .onDisappear { model.editingPaths = false }
         .task(id: asset.id) {
             let data = asset.original
             let dimensions = await Task.detached { (try? SVGDocument.inspect(data).dimensions) ?? "—" }.value
@@ -50,7 +53,8 @@ struct AssetDetail: View {
             let dimensions = await Task.detached { data.flatMap { try? SVGDocument.inspect($0).dimensions } ?? "—" }.value
             if !Task.isCancelled { optimisedDimensions = dimensions }
         }
-        .task(id: DiffInput(left: asset.data(for: leftVersion), right: asset.data(for: .optimised))) {
+        .task(id: mode == .diff ? DiffInput(left: asset.data(for: leftVersion), right: asset.data(for: .optimised)) : nil) {
+            guard mode == .diff else { return }
             let left = asset.data(for: leftVersion)
             let right = asset.data(for: .optimised)
             let rows = await Task.detached { LineDifference.compare(left, right) }.value

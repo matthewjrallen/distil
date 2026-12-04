@@ -52,7 +52,7 @@ public enum SVGDocument {
         }
     }
 
-    private static func parse(_ data: Data) throws -> (XMLDocument, XMLElement) {
+    static func parse(_ data: Data) throws -> (XMLDocument, XMLElement) {
         let source = try text(data)
         try validateDeclarations(source)
         let doc = try XMLDocument(data: Data(source.utf8), options: [.nodeLoadExternalEntitiesNever,
@@ -207,7 +207,7 @@ public enum SVGDocument {
         return output
     }
 
-    private static func set(_ element: XMLElement, _ name: String, _ value: String?) {
+    static func set(_ element: XMLElement, _ name: String, _ value: String?) {
         element.removeAttribute(forName: name)
         if let value, let attribute = XMLNode.attribute(withName: name, stringValue: value) as? XMLNode {
             element.addAttribute(attribute)

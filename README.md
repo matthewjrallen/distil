@@ -18,6 +18,16 @@ Use Grid or List to review the collection. Double-click an asset to open origina
 
 Quick Workspace data lives in memory unless **Restore the Quick Workspace** is enabled or you save the workspace as a project.
 
+## Edit paths and colours
+
+Open an SVG in Detail and choose **Edit Paths**. Click the artwork or use **Elements** to select a shape or group. Command-click to add or remove elements, click empty space to deselect, or choose **Select All Elements** from the actions menu. Use the zoom control and scroll or Option-drag to pan.
+
+Use the appearance controls to set fill, stroke, stroke width, and opacity. Choose a native colour, enter a hex or RGBA value, or set the paint to none, `currentColor`, or inherited. The inspector shows the source of a paint and indicates mixed values and references. Group paint can be inherited by children, and group opacity affects the full group.
+
+**Document Colours** groups computed paints from editable shapes and lines. Use a swatch’s menu to select matching elements, copy the colour, or replace a solid colour throughout the document or within the selection. Replacements write overrides on the matching shapes and retain the source stylesheet. Gradients and patterns appear as references. Edit Paths preserves definitions, symbols, and referenced artwork and leaves their internal geometry outside the editable hierarchy.
+
+Distil edits the working SVG and automatically updates its optimised version when automatic optimisation is enabled. Use **Undo** and **Redo**, or reset selected appearance edits or all Path Editor edits from the actions menu. Projects save the edits and their reset values. Replacing the markup through the Source editor starts a new appearance-edit history for that SVG.
+
 ## Projects
 
 Use **New Project** for an empty collection or **Save as Project** to retain a Quick Workspace. The sidebar opens, duplicates, renames and exports projects. Asset context menus let you copy or move files between collections. Projects autosave their imported bytes, edits, optimised output, settings and engine version.

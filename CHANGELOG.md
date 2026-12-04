@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0
+
+- Added **Edit Paths** with direct element selection, a collapsible hierarchy, and native fill, stroke, and opacity controls.
+- Added **Document Colours** for finding, copying, and replacing matching paints, including conversion to `currentColor`.
+- Path edits are undoable and saved with projects. Reset selected elements or all appearance edits from the element actions menu.
+- Grid selection responds to the first click while preserving double-click to open Detail, modifier selection, and keyboard navigation.
+
 ## 0.2.4
 
 - Source now opens on Optimised, so inspector changes are visible without switching versions. Choose Edited to edit the SVG source.

@@ -149,6 +149,7 @@ struct WorkspaceCommands: Commands {
             }
             Button(model.preferences.sidebar ? "Hide Sidebar" : "Show Sidebar") { model.preferences.sidebar.toggle() }
             Button(model.preferences.inspector ? "Hide Inspector" : "Show Inspector") { model.preferences.inspector.toggle() }
+                .disabled(model.editingPaths)
         }
         CommandGroup(replacing: .help) {
             Button("Distil Help") {
