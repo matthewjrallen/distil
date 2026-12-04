@@ -5,6 +5,17 @@ import Testing
 struct WorkspaceTests {
     private let svg = Data(##"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="16" viewBox="0 0 24 16"><title>Initial title</title><defs><linearGradient id="g"><stop stop-color="#00ff00"/></linearGradient></defs><rect fill="url(#g)" width="24" height="16"/><path fill="#00ff00" stroke="#00ff00" d="M0 0H10V16Z"/></svg>"##.utf8)
 
+    @Test func duplicateNamesReserveCaseFoldedCopyNumbersAndFitTheFilenameLimit() {
+        var used = Set(["icon.svg", "ICON-COPY.SVG", "icon-copy-2.svg"].map(FileNames.folded))
+        #expect(FileNames.duplicate("icon.svg", excluding: &used) == "icon-copy-3.svg")
+        #expect(FileNames.duplicate("icon-copy-3.svg", excluding: &used) == "icon-copy-4.svg")
+        let long = String(repeating: "é", count: 125) + ".SVG"
+        let first = FileNames.duplicate(long, excluding: &used)
+        let second = FileNames.duplicate(long, excluding: &used)
+        #expect(FileNames.valid(first) && first.hasSuffix("-copy.svg"))
+        #expect(FileNames.valid(second) && second.hasSuffix("-copy-2.svg"))
+    }
+
     @Test func overrideChangesOnePropertyAndHonoursDefaults() throws {
         let base = Preset.balanced.configuration
         var first = Overrides()

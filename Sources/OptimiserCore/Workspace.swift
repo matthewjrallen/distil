@@ -40,9 +40,9 @@ public struct SVGAsset: Identifiable, Equatable, Sendable {
     public var optimised: OptimisedSVG?
     public var overrides = Overrides()
     public var tags: [String] = []
-    public let sourcePath: String?
+    public private(set) var sourcePath: String?
     public let relativeDirectory: [String]
-    public let importedAt: Date
+    public private(set) var importedAt: Date
     public var modifiedAt: Date
     public var lastExported: Date?
     public var error: String?
@@ -66,6 +66,18 @@ public struct SVGAsset: Identifiable, Equatable, Sendable {
         let originalInspection = inspection ?? ((try? SVGDocument.inspect(data)) ?? .unavailable)
         self.originalInspection = originalInspection
         self.inspection = originalInspection
+    }
+
+    public func duplicated(named name: String, at date: Date = .now) -> Self {
+        var copy = self
+        copy.id = UUID()
+        copy.name = name
+        copy.importedAt = date
+        copy.modifiedAt = date
+        // The duplicate owns its export history and has no external source to replace.
+        copy.sourcePath = nil
+        copy.lastExported = nil
+        return copy
     }
 
     public var working: Data { edited ?? original }

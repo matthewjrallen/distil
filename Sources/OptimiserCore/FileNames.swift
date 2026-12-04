@@ -17,17 +17,33 @@ public enum FileNames {
 
     public static func unique(_ name: String, excluding names: inout Set<String>) -> String {
         let base = stem(name)
-        var candidate = name
+        return reserve(name, excluding: &names) { fitting(base, suffix: " (\($0)).svg") }
+    }
+
+    public static func duplicate(_ name: String, excluding names: inout Set<String>) -> String {
+        let base = stem(name)
+        let family = base.replacingOccurrences(of: #"(?i)-copy(?:-[0-9]+)?$"#, with: "", options: .regularExpression)
+        let prefix = family.isEmpty ? base : family
+        return reserve(fitting(prefix, suffix: "-copy.svg"), excluding: &names) {
+            fitting(prefix, suffix: "-copy-\($0).svg")
+        }
+    }
+
+    private static func reserve(_ first: String, excluding names: inout Set<String>,
+                                next: (Int) -> String) -> String {
+        var candidate = first
         var index = 2
-        while names.contains(folded(candidate)) {
-            let remainder = " (\(index)).svg"
-            var prefix = base
-            while prefix.utf8.count + remainder.utf8.count > 255 { prefix.removeLast() }
-            candidate = prefix + remainder
+        while !names.insert(folded(candidate)).inserted {
+            candidate = next(index)
             index += 1
         }
-        names.insert(folded(candidate))
         return candidate
+    }
+
+    private static func fitting(_ stem: String, suffix: String) -> String {
+        var prefix = stem
+        while prefix.utf8.count + suffix.utf8.count > 255 { prefix.removeLast() }
+        return prefix + suffix
     }
 
     public static func stem(_ name: String) -> String {

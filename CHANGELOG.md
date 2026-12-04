@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.0
+
+- Duplicate one or more SVGs in Grid or List with Command-D, the Edit menu, or the asset menu. Distil assigns unique filenames, selects the copies and scrolls them into view.
+- Copies retain the imported, edited and optimised SVGs, along with colour history, canvas and artwork edits, optimisation overrides and tags. Undo and Redo work on the whole selection.
+
 ## 0.5.0
 
 - Edit canvas and artwork dimensions independently in SVG user units. Each aspect ratio lock captures the current ratio and works per file in a selection.

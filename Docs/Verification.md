@@ -1,5 +1,11 @@
 # Verification
 
+## Distil 0.6.0
+
+- All 64 Swift tests passed on the Apple Silicon development Mac. The new cases cover single and bulk duplication, filename conflicts, retained edit and optimisation state, independent reset, project and Quick Workspace reopen, shared storage after removing the source, and native Grid and List scrolling.
+- In a 10,000-asset workspace, duplication and subsequent selection changes completed synchronously in the workflow test. The existing Grid and List selection tests also passed.
+- SVGO 4.1.0 matched across the 12 engine parity cases and rejected invalid input.
+
 ## Distil 0.5.0
 
 - All 56 Swift tests passed on the Apple Silicon development Mac. The added cases cover per-file aspect ratio locks, fractional sizes, alignment and placement, independent resets, clipping and padding, bulk Undo and Redo, legacy project manifests, Quick Workspace and project reopen, and rendered SVGO export bounds.

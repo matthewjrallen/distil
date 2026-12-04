@@ -4,7 +4,7 @@ import Foundation
 public actor ProjectStore {
     public static let extensionName = "svgproject"
     public static let schemaVersion = 1
-    private static let maximumAssets = 50_000
+    public static let maximumAssets = 50_000
     private static let maximumContentBytes = 1024 * 1024 * 1024
     private static let maximumManifestBytes = 64 * 1024 * 1024
     public nonisolated let directory: URL

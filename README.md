@@ -18,6 +18,12 @@ Use Grid or List to review the collection. Double-click an asset to open origina
 
 Quick Workspace data lives in memory unless **Restore the Quick Workspace** is enabled or you save the workspace as a project.
 
+## Duplicate SVGs
+
+Select SVGs in Grid or List and press **Command-D**, choose **Edit → Duplicate**, or choose **Duplicate** from a file’s context menu. Distil selects the copies and assigns available names such as `icon-copy.svg` and `icon-copy-2.svg`. Use **Rename** to change them.
+
+Copies retain the original, edited and optimised versions, artwork and canvas edits, file settings and tags. **Reset to Original** restores the originally imported SVG. Copies have their own export history and no linked source file. A batch duplicates in one Undo action. Copies follow the current project autosave and Quick Workspace session settings.
+
 ## Edit paths and colours
 
 Open an SVG in Detail and choose **Edit Paths**. Click the artwork or use **Elements** to select a shape or group. Command-click to add or remove elements, click empty space to deselect, or choose **Select All Elements** from the actions menu. Use the zoom control and scroll or Option-drag to pan.

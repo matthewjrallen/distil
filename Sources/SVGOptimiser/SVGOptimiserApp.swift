@@ -132,6 +132,9 @@ struct WorkspaceCommands: Commands {
             Button("Paste SVG from Clipboard") { model.paste() }.keyboardShortcut("v", modifiers: [.command, .shift])
             Button("Copy Optimised SVG") { model.copy() }.keyboardShortcut("c", modifiers: [.command, .shift])
                 .disabled(model.focused == nil)
+            Divider()
+            Button("Duplicate") { model.duplicateAssets(model.selection) }.keyboardShortcut("d")
+                .disabled(model.selection.isEmpty || model.transitioning)
         }
         CommandMenu("Workspace") {
             Button("Find") {

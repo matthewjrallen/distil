@@ -27,6 +27,7 @@ final class WorkspaceModel {
     var selection: Set<UUID> = []
     var focusID: UUID?
     var anchor: UUID?
+    private(set) var revealAssetID: UUID?
     var query = ""
     var filter = Filter.all
     var layout: Layout
@@ -74,17 +75,19 @@ final class WorkspaceModel {
         undo.groupsByEvent = false
     }
 
-    var visible: [SVGAsset] {
-        workspace.assets.filter { asset in
-            let matches = query.isEmpty || ([asset.name] + asset.tags).contains { $0.localizedCaseInsensitiveContains(query) }
-            guard matches else { return false }
-            switch filter {
-            case .all: return true
-            case .warnings: return hasWarning(asset)
-            case .failed: return asset.error != nil
-            case .pending: return asset.needsOptimisation
-            case .overrides: return !asset.overrides.isEmpty
-            }
+    var visible: [SVGAsset] { workspace.assets.filter { matchesSearch($0) && matchesFilter($0) } }
+
+    private func matchesSearch(_ asset: SVGAsset) -> Bool {
+        query.isEmpty || ([asset.name] + asset.tags).contains { $0.localizedCaseInsensitiveContains(query) }
+    }
+
+    private func matchesFilter(_ asset: SVGAsset) -> Bool {
+        switch filter {
+        case .all: true
+        case .warnings: hasWarning(asset)
+        case .failed: asset.error != nil
+        case .pending: asset.needsOptimisation
+        case .overrides: !asset.overrides.isEmpty
         }
     }
 
@@ -243,25 +246,47 @@ final class WorkspaceModel {
         status = "Imported \(accepted.count) · \(duplicates) duplicate\(duplicates == 1 ? "" : "s") skipped"
     }
 
-    func change(_ title: String, optimiseOnRedo: Set<UUID> = [], _ edit: (inout Workspace) throws -> Void) rethrows {
+    struct AssetSelection {
+        let ids: Set<UUID>
+        let focus: UUID?
+        let anchor: UUID?
+    }
+
+    private var assetSelection: AssetSelection { .init(ids: selection, focus: focusID, anchor: anchor) }
+
+    private func applyAssetSelection(_ state: AssetSelection) {
+        let selected = workspace.assets.filter { state.ids.contains($0.id) }
+        if selected.contains(where: { !matchesSearch($0) }) { query = "" }
+        if selected.contains(where: { !matchesFilter($0) }) { filter = .all }
+        selection = state.ids
+        focusID = state.focus
+        anchor = state.anchor
+        revealAssetID = state.focus.flatMap { state.ids.contains($0) ? $0 : nil } ?? selected.first?.id
+    }
+
+    func change(_ title: String, optimiseOnRedo: Set<UUID> = [], selecting newSelection: AssetSelection? = nil,
+                _ edit: (inout Workspace) throws -> Void) rethrows {
         let old = workspace
         var updated = workspace
         try edit(&updated)
         guard updated != old else { return }
-        recordUndo(old, title: title, optimiseOnInverse: optimiseOnRedo)
+        let selectionChange = newSelection.map { (restoring: assetSelection, inverse: $0) }
+        recordUndo(old, title: title, optimiseOnInverse: optimiseOnRedo, selectionChange: selectionChange)
         workspace = updated
         workspace.modifiedAt = .now
+        if let newSelection { applyAssetSelection(newSelection) }
         scheduleSave()
     }
 
     private func recordUndo(_ snapshot: Workspace, title: String, optimiseWhenRestored: Set<UUID> = [],
-                            optimiseOnInverse: Set<UUID> = []) {
+                            optimiseOnInverse: Set<UUID> = [],
+                            selectionChange: (restoring: AssetSelection, inverse: AssetSelection)? = nil) {
         let group = !undo.isUndoing && !undo.isRedoing
         if group { undo.beginUndoGrouping() }
         undo.registerUndo(withTarget: self) { target in
             MainActor.assumeIsolated {
                 target.restore(snapshot, title: title, optimiseWhenRestored: optimiseWhenRestored,
-                               optimiseOnInverse: optimiseOnInverse)
+                               optimiseOnInverse: optimiseOnInverse, selectionChange: selectionChange)
             }
         }
         undo.setActionName(title)
@@ -269,12 +294,18 @@ final class WorkspaceModel {
     }
 
     private func restore(_ snapshot: Workspace, title: String, optimiseWhenRestored: Set<UUID>,
-                         optimiseOnInverse: Set<UUID>) {
+                         optimiseOnInverse: Set<UUID>,
+                         selectionChange: (restoring: AssetSelection, inverse: AssetSelection)?) {
         recordUndo(workspace, title: title, optimiseWhenRestored: optimiseOnInverse,
-                   optimiseOnInverse: optimiseWhenRestored)
+                   optimiseOnInverse: optimiseWhenRestored,
+                   selectionChange: selectionChange.map { (restoring: $0.inverse, inverse: $0.restoring) })
         cancelProcessing()
         workspace = snapshot
-        selection.formIntersection(workspace.assets.map(\.id))
+        if let selectionChange {
+            applyAssetSelection(selectionChange.restoring)
+        } else {
+            selection.formIntersection(workspace.assets.map(\.id))
+        }
         scheduleSave()
         if preferences.automatic {
             queuePending()
@@ -282,6 +313,28 @@ final class WorkspaceModel {
             let pending = workspace.assets.filter { optimiseWhenRestored.contains($0.id) && $0.needsOptimisation }
             enqueue(Set(pending.map(\.id)), debounce: false)
         }
+    }
+
+    func duplicateAssets(_ ids: Set<UUID>) {
+        guard !ids.isEmpty, !transitioning else { return }
+        let originals = workspace.assets.filter { ids.contains($0.id) }
+        guard !originals.isEmpty else { return }
+        guard workspace.assets.count + originals.count <= ProjectStore.maximumAssets else {
+            let limit = ProjectStore.maximumAssets.formatted()
+            report("SVGs could not be duplicated", SVGError.message("This workspace would exceed its \(limit)-file limit."))
+            return
+        }
+
+        var names = Set(workspace.assets.map { FileNames.folded($0.name) })
+        let date = Date.now
+        let copies = originals.map { $0.duplicated(named: FileNames.duplicate($0.name, excluding: &names), at: date) }
+        let selection = AssetSelection(ids: Set(copies.map(\.id)), focus: copies.first?.id, anchor: copies.first?.id)
+        change(copies.count == 1 ? "Duplicate SVG" : "Duplicate SVGs", selecting: selection) {
+            $0.assets.append(contentsOf: copies)
+        }
+        let pending = copies.filter { $0.needsOptimisation && $0.error == nil }
+        refreshProcessing(Set(pending.map(\.id)))
+        status = copies.count == 1 ? "Duplicated 1 SVG" : "Duplicated \(copies.count) SVGs"
     }
 
     func removeSelection() {
@@ -905,6 +958,7 @@ extension WorkspaceModel {
         selection = []
         focusID = nil
         anchor = nil
+        revealAssetID = nil
         query = ""
         filter = .all
         layout = snapshot.layout.flatMap(Layout.init(rawValue:)) ?? preferences.defaultLayout
