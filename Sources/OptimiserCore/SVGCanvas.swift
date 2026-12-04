@@ -70,7 +70,15 @@ public enum SVGCanvas {
         public let attributes: Attributes
         public let preserveAspectRatio: String?
         public let hasInlineViewportSize: Bool
-        public var viewportDependentGeometry = false
+        public var viewportDependentGeometry: Bool
+
+        public init(attributes: Attributes, preserveAspectRatio: String?, hasInlineViewportSize: Bool,
+                    viewportDependentGeometry: Bool = false) {
+            self.attributes = attributes
+            self.preserveAspectRatio = preserveAspectRatio
+            self.hasInlineViewportSize = hasInlineViewportSize
+            self.viewportDependentGeometry = viewportDependentGeometry
+        }
     }
 
     public struct Artwork: Codable, Equatable, Sendable {
@@ -156,14 +164,29 @@ public enum SVGCanvas {
 
         public init(uniform: Double) { self.init(top: uniform, right: uniform, bottom: uniform, left: uniform) }
 
+        public func resolved(in reference: Box, units: Units) -> Self {
+            guard units == .percent else { return self }
+            let h = reference.width / 100
+            let v = reference.height / 100
+            return Self(top: top * v, right: right * h, bottom: bottom * v, left: left * h)
+        }
+
+        public func inset(_ canvas: Box) throws -> Box {
+            let result = Box(x: canvas.x + left, y: canvas.y + top,
+                             width: canvas.width - (left + right), height: canvas.height - (top + bottom))
+            guard [top, right, bottom, left].allSatisfy({ $0.isFinite && $0 >= 0 }), result.isValid else {
+                throw SVGError.message("Canvas padding leaves no room for artwork.")
+            }
+            return result
+        }
+
         func surrounding(_ box: Box, units: Units) throws -> Box {
             guard [top, right, bottom, left].allSatisfy({ $0.isFinite && $0 >= 0 }) else {
                 throw SVGError.message("Padding requires non-negative numbers.")
             }
-            let h = units == .percent ? box.width / 100 : 1
-            let v = units == .percent ? box.height / 100 : 1
-            let result = Box(x: box.x - left * h, y: box.y - top * v,
-                             width: box.width + (left + right) * h, height: box.height + (top + bottom) * v)
+            let padding = resolved(in: box, units: units)
+            let result = Box(x: box.x - padding.left, y: box.y - padding.top, width: box.width + padding.left + padding.right,
+                             height: box.height + padding.top + padding.bottom)
             guard result.isValid else { throw SVGError.message("The padded canvas is out of range.") }
             return result
         }
@@ -194,10 +217,12 @@ public enum SVGCanvas {
     public struct State: Codable, Equatable, Sendable {
         public let baseline: Attributes
         public let request: Request
+        public let resolvedPadding: Padding?
 
-        public init(baseline: Attributes, request: Request) {
+        public init(baseline: Attributes, request: Request, resolvedPadding: Padding? = nil) {
             self.baseline = baseline
             self.request = request
+            self.resolvedPadding = resolvedPadding
         }
     }
 
@@ -254,7 +279,7 @@ public enum SVGCanvas {
     }
 
     public static func plan(_ request: Request, current: Info, baseline: Attributes, original: Attributes,
-                            artwork: Artwork, prefersResponsive: Bool) throws -> Plan {
+                            artwork: Artwork, prefersResponsive: Bool, manual: Bool = false) throws -> Plan {
         guard [request.offsetX, request.offsetY].allSatisfy(\.isFinite) else {
             throw SVGError.message("Enter finite alignment offsets.")
         }
@@ -319,10 +344,13 @@ public enum SVGCanvas {
         guard box.isValid else { throw SVGError.message("Enter a finite origin and positive canvas dimensions.") }
 
         var warnings: [String] = []
-        var requiresConfirmation = request.mode == .crop
+        var requiresConfirmation = request.mode == .crop && !manual
         if request.mode == .crop {
             let clips = (actual ?? natural).map { !box.contains($0) } ?? true
-            warnings.append(clips ? "This crop may clip artwork. SVG elements are kept." : "Crop changes the viewport. SVG elements are kept.")
+            if !manual || clips {
+                warnings.append(clips ? "The canvas may clip artwork." : "Crop changes the viewport. SVG elements are kept.")
+                requiresConfirmation = true
+            }
         } else if let protected, !box.contains(protected) {
             throw SVGError.message("This canvas cannot contain the required area. Increase its size, reduce offsets or choose Crop Canvas explicitly.")
         } else if protected == nil {
@@ -367,6 +395,20 @@ public enum SVGCanvas {
         SVGDocument.set(root, "viewBox", attributes.viewBox)
         SVGDocument.set(root, "width", attributes.width)
         SVGDocument.set(root, "height", attributes.height)
+        let output = Data(document.xmlString(options: [.nodePreserveWhitespace, .nodePreserveCDATA, .nodePreservePrefixes]).utf8)
+        guard output.count <= SVGDocument.maximumInputBytes else { throw SVGError.message("The edited SVG exceeds 16 MiB.") }
+        return output
+    }
+
+    public static func restoringViewport(_ inspection: SVGInspection, in data: Data) throws -> Data {
+        let (document, root) = try SVGDocument.parse(data)
+        let original = inspection.canvasAttributes
+        guard Self.attributes(of: root) != original ||
+            root.attribute(forName: "preserveAspectRatio")?.stringValue != inspection.preserveAspectRatio else { return data }
+        SVGDocument.set(root, "viewBox", original.viewBox)
+        SVGDocument.set(root, "width", original.width)
+        SVGDocument.set(root, "height", original.height)
+        SVGDocument.set(root, "preserveAspectRatio", inspection.preserveAspectRatio)
         let output = Data(document.xmlString(options: [.nodePreserveWhitespace, .nodePreserveCDATA, .nodePreservePrefixes]).utf8)
         guard output.count <= SVGDocument.maximumInputBytes else { throw SVGError.message("The edited SVG exceeds 16 MiB.") }
         return output
@@ -441,7 +483,7 @@ public enum SVGCanvas {
     ]
     private static let relativeUnit = try! NSRegularExpression(pattern: #"(?i)[0-9](?:%|(?:em|rem|ex|ch|vw|vh|vmin|vmax)\b)"#)
     private static let relativeCSS = try! NSRegularExpression(
-        pattern: #"(?i)@(?:media|container|import)\b|(?:^|[;{])\s*(?:x|y|x1|x2|y1|y2|width|height|r|rx|ry|cx|cy|stroke-width|transform)\s*:[^;}]*[0-9](?:%|(?:em|rem|ex|ch|vw|vh|vmin|vmax)\b)"#
+        pattern: #"(?i)@(?:media|container|import)\b|(?:^|[;{])\s*(?:x|y|x1|x2|y1|y2|width|height|r|rx|ry|cx|cy|stroke-width|transform)\s*:[^;}]*(?:[0-9](?:%|(?:em|rem|ex|ch|vw|vh|vmin|vmax)\b)|var\s*\()"#
     )
 
     private static func usesViewportGeometry(_ root: XMLElement) -> Bool {

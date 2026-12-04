@@ -58,7 +58,7 @@ struct CanvasWorkflowTests {
         request.padding = .init(uniform: 5)
         let session = CanvasEditSession()
         defer { session.close() }
-        let review = try await session.review(action: .adjust(request), assets: model.workspace.assets,
+        let review = try await session.review(request: request, assets: model.workspace.assets,
                                               focused: first.id, responsive: [])
         #expect(review.compactMap(\.error).isEmpty)
         try model.applyCanvas(review.compactMap(\.change), workspaceID: model.workspace.id)
@@ -67,7 +67,7 @@ struct CanvasWorkflowTests {
         #expect(try SVGCanvas.inspect(applied[1].working).attributes.box?.viewBox == "-25 -5 90 90")
         #expect(applied[0].original == source)
         #expect(applied[0].elementEdits == originalColourEdit)
-        let same = try await session.review(action: .adjust(request), assets: applied, focused: first.id, responsive: [])
+        let same = try await session.review(request: request, assets: applied, focused: first.id, responsive: [])
         #expect(same.allSatisfy { $0.change == nil })
         model.undo.undo()
         #expect(model.workspace.assets.allSatisfy { $0.canvasEdit == nil })
@@ -93,7 +93,7 @@ struct CanvasWorkflowTests {
         await model.openProject(projectID)
         #expect(model.workspace.canvasDefaults == request)
         #expect(model.workspace.assets[0].canvasEdit == applied[0].canvasEdit)
-        let reset = try await session.review(action: .reset, assets: model.workspace.assets, focused: first.id, responsive: [])
+        let reset = try await session.review(operations: [.resetCanvas], assets: model.workspace.assets, focused: first.id, responsive: [])
         try model.applyCanvas(reset.compactMap(\.change), workspaceID: model.workspace.id)
         #expect(model.workspace.assets[0].canvasEdit == nil)
         #expect(model.workspace.assets[0].elementEdits == originalColourEdit)
@@ -110,8 +110,8 @@ struct CanvasWorkflowTests {
         let info = try SVGCanvas.inspect(asset.working)
         var request = SVGCanvas.Request()
         request.aspect = .square
-        let prepared = try CanvasEditSession.prepare(asset, action: .adjust(request), current: info, original: info,
-                                                     baseline: info.attributes, artwork: .init(), prefersResponsive: false)
+        let prepared = try CanvasSizingPlan.prepare(asset, current: info, original: info, artwork: .init(),
+                                                    request: request, operations: [], responsive: false)
         try model.applyCanvas(try [#require(prepared.change)], workspaceID: model.workspace.id)
         model.editSettings({ $0.plugins["removeViewBox"] = [:] }, override: { _, _ in })
         model.optimise(model.workspace.assets)
@@ -128,11 +128,10 @@ struct CanvasWorkflowTests {
         let asset = SVGAsset(name: "Art.svg", data: try fixture())
         let info = try SVGCanvas.inspect(asset.working)
         let art = SVGCanvas.Artwork(box: .init(x: 22, y: 24, width: 24, height: 20))
-        let result = try CanvasEditSession.prepare(asset, action: .centreArtwork, current: info, original: info,
-                                                   baseline: info.attributes, artwork: art, prefersResponsive: false)
-        let proposed = try #require(result.proposed)
-        #expect(proposed.viewBox == "-26 -6 120 80")
-        #expect(proposed.width == info.attributes.width && proposed.height == info.attributes.height)
+        let result = try CanvasSizingPlan.prepare(asset, current: info, original: info, artwork: art,
+                                                  request: nil, operations: [.alignment(.centre)], responsive: false)
+        #expect(result.proposed == info.attributes)
+        #expect(result.proposedArtwork == .init(x: 28, y: 20, width: 24, height: 20))
     }
 
     @Test func reusablePresetsPersistAndPreviewUsesOneCoordinateScale() throws {

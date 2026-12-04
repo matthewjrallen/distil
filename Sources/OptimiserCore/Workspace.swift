@@ -19,11 +19,13 @@ public struct OptimisedSVG: Equatable, Codable, Sendable {
     public let data: Data
     public let configuration: Optimisation
     public let engineVersion: String
+    public let warnings: [String]?
 
-    public init(data: Data, configuration: Optimisation, engineVersion: String) {
+    public init(data: Data, configuration: Optimisation, engineVersion: String, warnings: [String]? = nil) {
         self.data = data
         self.configuration = configuration
         self.engineVersion = engineVersion
+        self.warnings = warnings
     }
 }
 
@@ -35,17 +37,20 @@ public struct SVGAsset: Identifiable, Equatable, Sendable {
     public var edited: Data?
     public var elementEdits = SVGElementEditing.History()
     public var canvasEdit: SVGCanvas.State?
+    public var artworkEdit: SVGArtwork.Transform?
+    public var sizing: SVGArtwork.Sizing?
     public var optimised: OptimisedSVG?
     public var overrides = Overrides()
     public var tags: [String] = []
-    public let sourcePath: String?
+    public private(set) var sourcePath: String?
     public let relativeDirectory: [String]
-    public let importedAt: Date
+    public private(set) var importedAt: Date
     public var modifiedAt: Date
     public var lastExported: Date?
     public var error: String?
     public var needsOptimisation = true
     public let fingerprint: String
+    public let originalInspection: SVGInspection
     public var inspection: SVGInspection
 
     public init(id: UUID = UUID(), name: String, data: Data, sourcePath: String? = nil,
@@ -60,10 +65,28 @@ public struct SVGAsset: Identifiable, Equatable, Sendable {
         self.importedAt = importedAt
         self.modifiedAt = importedAt
         self.fingerprint = Self.digest(data)
-        self.inspection = inspection ?? ((try? SVGDocument.inspect(data)) ?? .unavailable)
+        let originalInspection = inspection ?? ((try? SVGDocument.inspect(data)) ?? .unavailable)
+        self.originalInspection = originalInspection
+        self.inspection = originalInspection
+    }
+
+    public func duplicated(named name: String, at date: Date = .now) -> Self {
+        var copy = self
+        copy.id = UUID()
+        copy.name = name
+        copy.importedAt = date
+        copy.modifiedAt = date
+        // The duplicate owns its export history and has no external source to replace.
+        copy.sourcePath = nil
+        copy.lastExported = nil
+        return copy
     }
 
     public var working: Data { edited ?? original }
+
+    public var hasManualEdits: Bool {
+        edited != nil || canvasEdit != nil || artworkEdit != nil || !elementEdits.isEmpty
+    }
 
     public func data(for version: SVGVersion) -> Data? {
         switch version {
@@ -98,6 +121,7 @@ public struct Workspace: Identifiable, Equatable, Sendable {
     public var modifiedAt = Date.now
     public var configuration: Optimisation
     public var presetName: String
+    public var presetID: UUID?
     public var assets: [SVGAsset] = []
     public var layout: String?
     public var exportDirectory: String?
@@ -111,6 +135,7 @@ public struct Workspace: Identifiable, Equatable, Sendable {
         self.isProject = isProject
         self.configuration = preset.configuration
         self.presetName = preset.name
+        self.presetID = preset.id
     }
 }
 

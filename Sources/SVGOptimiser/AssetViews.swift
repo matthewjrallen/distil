@@ -22,7 +22,7 @@ struct AssetCard: View {
                         Image(systemName: asset.error == nil ? "exclamationmark.triangle.fill" : "exclamationmark.circle.fill")
                             .font(.system(size: 12)).foregroundStyle(.orange)
                             .padding(6).background(.thickMaterial, in: .circle).padding(6)
-                            .help(asset.error ?? "Review active content, references or output size")
+                            .help(asset.error ?? asset.optimised?.warnings?.joined(separator: "\n") ?? "Review active content, references or output size")
                     }
                 }
             Divider().opacity(0.7)
@@ -104,6 +104,7 @@ struct AssetTable: View {
     }
 
     var body: some View {
+        let rows = self.rows
         Table(of: Row.self, selection: $model.selection, sortOrder: $sort, columnCustomization: $columns) {
             TableColumn("Filename", value: \.name).width(min: 100, ideal: 180)
             TableColumn("Preview") { row in
@@ -126,18 +127,91 @@ struct AssetTable: View {
             }
         }
         .contextMenu(forSelectionType: UUID.self) { ids in
-            if let asset = rows.first(where: { ids.contains($0.id) })?.asset { AssetActions(asset: asset, model: model) }
+            if let asset = rows.first(where: { ids.contains($0.id) })?.asset {
+                AssetActions(asset: asset, model: model, contextIDs: ids)
+            }
         } primaryAction: { ids in
             if let id = rows.first(where: { ids.contains($0.id) })?.id { model.focus(id); model.setLayout(.detail) }
         }
         .onKeyPress(.delete) { model.removeSelection(); return .handled }
         .onKeyPress(.space) { model.maximisePreview = true; return .handled }
+        .background {
+            if let id = model.revealAssetID, model.selection.contains(id),
+               let row = rows.firstIndex(where: { $0.id == id }) {
+                let selection = model.selection
+                let selected = IndexSet(rows.indices.filter { selection.contains(rows[$0].id) })
+                RevealTableRow(id: id, row: row, rowCount: rows.count, selected: selected) {
+                    model.revealAssetID == id && model.selection == selection
+                }
+            }
+        }
+    }
+}
+
+// SwiftUI can apply a selection before the new native rows exist.
+// Reveal the copy once the table has the same rows as the model.
+private struct RevealTableRow: NSViewRepresentable {
+    let id: UUID
+    let row: Int
+    let rowCount: Int
+    let selected: IndexSet
+    let isCurrent: () -> Bool
+
+    final class Coordinator {
+        var id: UUID?
+        var request: Task<Void, Never>?
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> NSView { NSView() }
+
+    func updateNSView(_ anchor: NSView, context: Context) {
+        let coordinator = context.coordinator
+        guard coordinator.id != id else { return }
+        coordinator.id = id
+        coordinator.request?.cancel()
+        coordinator.request = Task { @MainActor [weak anchor] in
+            let deadline = ContinuousClock.now + .seconds(1)
+            var wasVisible = false
+            repeat {
+                guard !Task.isCancelled, isCurrent(), let anchor else { return }
+                if let table = enclosingTable(from: anchor) {
+                    let isSelected = table.selectedRowIndexes == selected
+                    let isVisible = table.visibleRect.intersects(table.rect(ofRow: row))
+                    if wasVisible && isSelected && isVisible { return }
+                    if !isSelected { table.selectRowIndexes(selected, byExtendingSelection: false) }
+                    if !isVisible { table.scrollRowToVisible(row) }
+                    wasVisible = isSelected && isVisible
+                }
+                try? await Task.sleep(for: .milliseconds(16))
+            } while ContinuousClock.now < deadline
+        }
+    }
+
+    static func dismantleNSView(_ nsView: NSView, coordinator: Coordinator) {
+        coordinator.request?.cancel()
+    }
+
+    private func enclosingTable(from anchor: NSView) -> NSTableView? {
+        var parent = anchor.superview
+        while let view = parent {
+            if let table = table(in: view) { return table }
+            parent = view.superview
+        }
+        return anchor.window?.contentView.flatMap(table(in:))
+    }
+
+    private func table(in view: NSView) -> NSTableView? {
+        if let table = view as? NSTableView, table.numberOfRows == rowCount, table.numberOfColumns > 1 { return table }
+        return view.subviews.lazy.compactMap { table(in: $0) }.first
     }
 }
 
 struct AssetActions: View {
     let asset: SVGAsset
     let model: WorkspaceModel
+    var contextIDs: Set<UUID>?
 
     private var affected: [SVGAsset] { model.selection.contains(asset.id) ? model.selected : [asset] }
 
@@ -154,7 +228,13 @@ struct AssetActions: View {
         Button("Export…") { selectIfNeeded(); model.requestExport(.selection) }
         Divider()
         Button("Edit Properties…") { selectIfNeeded(); model.showingProperties = true }
-        Button("Edit Canvas…") { selectIfNeeded(); model.showingCanvas = true }
+        Button("Edit Canvas and Artwork…") { selectIfNeeded(); model.showingCanvas = true }
+        Button("Reset to Original") { model.requestReset(.allEdits, for: affected) }
+            .disabled(!model.canReset(.allEdits, in: affected))
+        Menu("Reset Edits") { SVGResetActions(model: model, assets: affected) }
+        Button("Duplicate") {
+            model.duplicateAssets(contextIDs ?? (model.selection.contains(asset.id) ? model.selection : [asset.id]))
+        }.disabled(model.transitioning)
         Button("Rename…") { selectIfNeeded(); model.showingRename = true }
         Button("Save as New Project…") { model.startProject(from: affected, inherit: true) }
         if model.workspace.isProject || !model.projects.isEmpty {
@@ -180,5 +260,17 @@ struct AssetActions: View {
 
     private func selectIfNeeded() {
         if !model.selection.contains(asset.id) { model.focus(asset.id) }
+    }
+}
+
+struct SVGResetActions: View {
+    let model: WorkspaceModel
+    let assets: [SVGAsset]
+
+    var body: some View {
+        ForEach(WorkspaceModel.Reset.allCases, id: \.self) { reset in
+            Button(reset.rawValue) { model.requestReset(reset, for: assets) }
+                .disabled(!model.canReset(reset, in: assets))
+        }
     }
 }

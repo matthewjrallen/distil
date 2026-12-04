@@ -12,6 +12,48 @@ struct PathEditorWorkflowTests {
             .deletingLastPathComponent().appending(path: "Fixtures/path-editor.svg"))
     }
 
+    @Test func removingClassesAfterInliningPreservesRenderedColours() async throws {
+        let source = Data("""
+        <svg xmlns="http://www.w3.org/2000/svg" width="40" height="20">
+          <style>.paint{fill:red}.paint.accent{fill:blue}</style>
+          <rect class="paint" width="20" height="20"/><rect class="paint accent" x="20" width="20" height="20"/>
+        </svg>
+        """.utf8)
+        var configuration = Optimisation()
+        configuration.plugins["removeStyleElement"] = [:]
+        configuration.cssClasses = .init(mode: .all, inlineStyles: true)
+        let result = try await SVGOEngine().optimise(source, configuration: configuration, assetID: UUID())
+        let editor = PathEditorState()
+        let coordinator = PathEditorPreview.Coordinator(editor)
+        let web = coordinator.makeView()
+        let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 480, height: 320),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = web
+        defer { PathEditorPreview.dismantleNSView(web, coordinator: coordinator); window.contentView = nil }
+        coordinator.update(source, selection: [], zoom: 1, fit: 0)
+        try await wait { editor.data == source }
+        #expect(editor.elements.map(\.classes) == [["paint"], ["paint", "accent"]])
+        let rendered = try await web.callAsyncJavaScript("""
+            return await Promise.all(images.map(async bytes => {
+                const image = new Image();
+                image.src = 'data:image/svg+xml;base64,' + bytes;
+                await image.decode();
+                const canvas = document.createElement('canvas');
+                canvas.width = 40;
+                canvas.height = 20;
+                const context = canvas.getContext('2d');
+                context.drawImage(image, 0, 0);
+                return Array.from(context.getImageData(0, 0, 40, 20).data);
+            }));
+            """, arguments: ["images": [source.base64EncodedString(), result.data.base64EncodedString()]],
+            in: nil, contentWorld: PathEditorPreview.Coordinator.world)
+        let pixels = try #require(rendered as? [[Int]])
+        try #require(pixels.count == 2 && pixels[0].count == 3_200)
+        #expect(Array(pixels[0][40..<44]) == [255, 0, 0, 255])
+        #expect(Array(pixels[0][120..<124]) == [0, 0, 255, 255])
+        #expect(pixels[0] == pixels[1])
+    }
+
     @Test func webPreviewSelectsTransformedShapesAndReportsPaintProvenance() async throws {
         let source = try fixture()
         let editor = PathEditorState()

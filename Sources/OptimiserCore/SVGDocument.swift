@@ -4,11 +4,16 @@ public struct SVGInspection: Equatable, Sendable {
     public var width: String?
     public var height: String?
     public var viewBox: String?
+    public var preserveAspectRatio: String?
     public var references: [String] = []
     public var hasActiveContent = false
     public var requiresWebPreview = false
 
     public static let unavailable = SVGInspection(requiresWebPreview: true)
+
+    public var canvasAttributes: SVGCanvas.Attributes {
+        .init(viewBox: viewBox, width: width, height: height)
+    }
 
     public var dimensions: String {
         if let width, let height { return "\(width) × \(height)" }
@@ -67,7 +72,8 @@ public enum SVGDocument {
         let (document, root) = try parse(data)
         var result = SVGInspection(width: root.attribute(forName: "width")?.stringValue,
                                    height: root.attribute(forName: "height")?.stringValue,
-                                   viewBox: root.attribute(forName: "viewBox")?.stringValue)
+                                   viewBox: root.attribute(forName: "viewBox")?.stringValue,
+                                   preserveAspectRatio: root.attribute(forName: "preserveAspectRatio")?.stringValue)
         var refs = Set<String>()
         var stack = [root]
         if document.children?.contains(where: { $0.kind == .processingInstruction }) == true {

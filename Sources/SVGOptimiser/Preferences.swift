@@ -43,8 +43,19 @@ final class Preferences {
     var keepSmaller = false { didSet { storage?.set(keepSmaller, forKey: "keepSmaller") } }
     var backupOriginals = true { didSet { storage?.set(backupOriginals, forKey: "backupOriginals") } }
     var recent: [UUID] = [] { didSet { storage?.set(recent.map(\.uuidString), forKey: "recent") } }
-    var defaultPreset: Preset = .balanced { didSet { store(defaultPreset, key: "defaultPreset") } }
-    var projectPreset: Preset = .balanced { didSet { store(projectPreset, key: "projectPreset") } }
+    private var applicationDefault: Preset = .balanced { didSet { store(applicationDefault, key: "defaultPreset") } }
+    private var projectDefault: Preset = .balanced { didSet { store(projectDefault, key: "projectPreset") } }
+    var defaultPreset: Preset {
+        get { presets.first { $0.id == applicationDefault.id } ?? applicationDefault }
+        set { applicationDefault = newValue }
+    }
+    var projectPreset: Preset {
+        get { presets.first { $0.id == projectDefault.id } ?? projectDefault }
+        set { projectDefault = newValue }
+    }
+    private(set) var customisedBuiltIns: [Preset] = [] {
+        didSet { store(customisedBuiltIns, key: "customisedBuiltIns") }
+    }
     var customPresets: [Preset] = [] { didSet { store(PresetLibrary(presets: customPresets), key: "presets") } }
     var canvasPresets: [SVGCanvas.Preset] = [] { didSet { store(canvasPresets, key: "canvasPresets") } }
 
@@ -81,27 +92,118 @@ final class Preferences {
         keepSmaller = storage.bool(forKey: "keepSmaller")
         backupOriginals = storage.bool(forKey: "backupOriginals")
         recent = (storage.stringArray(forKey: "recent") ?? []).compactMap(UUID.init(uuidString:))
-        defaultPreset = load(Preset.self, key: "defaultPreset") ?? .balanced
-        projectPreset = load(Preset.self, key: "projectPreset") ?? .balanced
+        applicationDefault = load(Preset.self, key: "defaultPreset") ?? .balanced
+        projectDefault = load(Preset.self, key: "projectPreset") ?? .balanced
+        customisedBuiltIns = (load([Preset].self, key: "customisedBuiltIns") ?? []).filter { preset in
+            Self.factoryPreset(preset.id) != nil && (try? preset.configuration.validate()) != nil
+        }
         canvasPresets = load([SVGCanvas.Preset].self, key: "canvasPresets") ?? []
         if let library = load(PresetLibrary.self, key: "presets"), let presets = try? library.upgradedPresets() {
-            customPresets = presets.filter { preset in !Preset.builtIn.contains(where: { $0.id == preset.id }) }
-            if library.version < PresetLibrary.currentVersion {
+            var names = Set((builtInPresets + Preset.builtIn).map { FileNames.folded($0.name) })
+            customPresets = presets.filter { Self.factoryPreset($0.id) == nil }.map {
+                var preset = $0
+                preset.name = Self.reserveName(preset.name, using: &names)
+                return preset
+            }
+            if library.version < PresetLibrary.currentVersion || presets != customPresets {
                 store(PresetLibrary(presets: customPresets), key: "presets")
             }
         }
         if !storage.bool(forKey: "styleElementRemovalPresetDefaultsMigrated") {
-            defaultPreset = defaultPreset.enablingStyleElementRemoval()
-            projectPreset = projectPreset.enablingStyleElementRemoval()
+            applicationDefault = applicationDefault.enablingStyleElementRemoval()
+            projectDefault = projectDefault.enablingStyleElementRemoval()
             lastQuickConfiguration = lastQuickConfiguration?.enablingStyleElementRemoval()
-            store(defaultPreset, key: "defaultPreset")
-            store(projectPreset, key: "projectPreset")
+            store(applicationDefault, key: "defaultPreset")
+            store(projectDefault, key: "projectPreset")
             if let lastQuickConfiguration { store(lastQuickConfiguration, key: "lastQuickConfiguration") }
             storage.set(true, forKey: "styleElementRemovalPresetDefaultsMigrated")
         }
+        for saved in [applicationDefault, projectDefault] where !presets.contains(where: { $0.id == saved.id }) {
+            var preset = saved
+            preset.name = availableName(preset.name)
+            if (try? savePreset(preset)) == nil { continue }
+        }
     }
 
-    var presets: [Preset] { Preset.builtIn + customPresets }
+    var builtInPresets: [Preset] {
+        Preset.builtIn.map { factory in customisedBuiltIns.first { $0.id == factory.id } ?? factory }
+    }
+
+    var presets: [Preset] { builtInPresets + customPresets }
+
+    static func factoryPreset(_ id: UUID) -> Preset? { Preset.builtIn.first { $0.id == id } }
+
+    func nameIsAvailable(_ name: String, for id: UUID? = nil) -> Bool {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !trimmed.isEmpty && !(presets + Preset.builtIn).contains {
+            $0.id != id && FileNames.folded($0.name) == FileNames.folded(trimmed)
+        }
+    }
+
+    func availableName(_ base: String) -> String {
+        var names = Set((presets + Preset.builtIn).map { FileNames.folded($0.name) })
+        return Self.reserveName(base, using: &names)
+    }
+
+    private static func reserveName(_ base: String, using names: inout Set<String>) -> String {
+        let clean = base.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = clean.isEmpty ? "Untitled Preset" : clean
+        var candidate = name
+        var index = 2
+        while !names.insert(FileNames.folded(candidate)).inserted {
+            candidate = "\(name) \(index)"
+            index += 1
+        }
+        return candidate
+    }
+
+    func savePreset(_ draft: Preset) throws {
+        var preset = draft
+        preset.name = preset.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let notes = preset.description?.trimmingCharacters(in: .whitespacesAndNewlines)
+        preset.description = notes?.isEmpty == false ? notes : nil
+        guard nameIsAvailable(preset.name, for: preset.id) else {
+            throw SVGError.message("Enter a nonempty, unique preset name.")
+        }
+        try preset.configuration.validate()
+        if let factory = Self.factoryPreset(preset.id) {
+            customisedBuiltIns.removeAll { $0.id == preset.id }
+            if factory != preset { customisedBuiltIns.append(preset) }
+        } else if let index = customPresets.firstIndex(where: { $0.id == preset.id }) {
+            customPresets[index] = preset
+        } else {
+            customPresets.append(preset)
+        }
+    }
+
+    func duplicatePreset(_ preset: Preset) throws -> Preset {
+        let copy = Preset(name: availableName(preset.name + " Copy"), description: preset.description,
+                          configuration: preset.configuration)
+        try savePreset(copy)
+        return copy
+    }
+
+    func restoreFactoryPreset(_ id: UUID) {
+        customisedBuiltIns.removeAll { $0.id == id }
+    }
+
+    func deletePreset(_ id: UUID, replacement: UUID? = nil) throws {
+        guard customPresets.contains(where: { $0.id == id }) else { return }
+        if defaultPreset.id == id {
+            guard let replacement, replacement != id, let next = presets.first(where: { $0.id == replacement }) else {
+                throw SVGError.message("Choose a replacement application default.")
+            }
+            defaultPreset = next
+        }
+        if projectPreset.id == id { projectPreset = defaultPreset }
+        customPresets.removeAll { $0.id == id }
+    }
+
+    func movePreset(_ id: UUID, by offset: Int) {
+        guard let index = customPresets.firstIndex(where: { $0.id == id }),
+              customPresets.indices.contains(index + offset) else { return }
+        customPresets.swapAt(index, index + offset)
+    }
 
     private func load<T: Decodable>(_ type: T.Type, key: String) -> T? {
         storage?.data(forKey: key).flatMap { try? JSONDecoder().decode(type, from: $0) }

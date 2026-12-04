@@ -153,7 +153,7 @@ enum PathEditorScript {
                 return {id, parent, type: element.localName, name: element.id ||
                             Array.from(element.children).find(child => child.localName === 'title')?.textContent?.trim() ||
                             element.getAttribute('aria-label') || '',
-                        visible, properties: Object.fromEntries(properties.map(key => [key, entry(element, style, key)]))};
+                        visible, classes: Array.from(element.classList), properties: Object.fromEntries(properties.map(key => [key, entry(element, style, key)]))};
             });
         }
 
@@ -253,7 +253,7 @@ enum PathEditorScript {
         function install(source) {
             root = new DOMParser().parseFromString(source, 'image/svg+xml').documentElement;
             if (root.localName !== 'svg' || root.namespaceURI !== ns) throw Error('Invalid SVG');
-            const obscured = root.querySelector('animate, animateMotion, animateTransform, animateColor, set, foreignObject');
+            const obscured = root.querySelector('animate, animateMotion, animateTransform, animateColor, set, foreignObject, switch, script');
             scrub(root);
             mount.replaceChildren(root);
             return obscured;
@@ -265,11 +265,11 @@ enum PathEditorScript {
             stage.style.height = '360px';
             mount.style.height = '100%';
             const unsupported = message => JSON.stringify({box:null, message});
-            if (obscured) return unsupported('Animated SVG or embedded HTML can change the artwork bounds. Use the starting canvas or define a viewBox manually.');
+            if (obscured) return unsupported('Animation, scripting, conditional artwork or embedded HTML can change the painted bounds. Define the viewBox manually.');
             // Geometry tied to a viewport can move when its viewBox changes.
             const relative = /(?:%|[0-9](?:em|rem|ex|ch|vw|vh|vmin|vmax)\b)/i;
             const geometryNames = new Set(['x','y','x1','x2','y1','y2','width','height','rx','ry','r','cx','cy','stroke-width']);
-            const cssGeometry = /(?:^|[;{])\s*(?:x|y|x1|x2|y1|y2|width|height|rx|ry|r|cx|cy|stroke-width|transform)\s*:[^;}]*?(?:%|[0-9](?:em|rem|ex|ch|vw|vh|vmin|vmax)\b)/i;
+            const cssGeometry = /(?:^|[;{])\s*(?:x|y|x1|x2|y1|y2|width|height|rx|ry|r|cx|cy|stroke-width|transform)\s*:[^;}]*?(?:%|[0-9](?:em|rem|ex|ch|vw|vh|vmin|vmax)\b|var\s*\()/i;
             if (Array.from(root.querySelectorAll('style')).some(style =>
                 cssGeometry.test(style.textContent) || /@(?:media|container|import)\b/i.test(style.textContent))) {
                 return unsupported('Responsive stylesheet geometry can change with the viewport. Automatic artwork fitting is unavailable.');

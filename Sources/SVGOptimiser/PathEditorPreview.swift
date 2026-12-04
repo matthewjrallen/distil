@@ -32,6 +32,7 @@ struct PathElement: Decodable, Identifiable, Equatable {
     let type: String
     let name: String
     let visible: Bool
+    let classes: [String]
     private let properties: [String: Value]
 
     subscript(_ property: Property) -> Value? { properties[property.rawValue] }

@@ -1,5 +1,23 @@
 # Verification
 
+## Distil 0.7.0
+
+- All 79 Swift tests passed on the Apple Silicon development Mac. The new cases cover preset drafts and factory restoration, default migration and deletion, project snapshots, native tooltip text and interaction, bulk class policy, and manual class removal with Undo, Redo and reset.
+- WebKit rendered the original and the optimised class-dependent fixture pixel for pixel after static styles were inlined and class attributes were removed. Separate tests checked that dynamic CSS stays intact when inlining is declined.
+- The 15 engine parity cases exercised the pinned SVGO version, the bundled browser engine and JavaScriptCore. Invalid SVG input was rejected.
+
+## Distil 0.6.0
+
+- All 64 Swift tests passed on the Apple Silicon development Mac. The new cases cover single and bulk duplication, filename conflicts, retained edit and optimisation state, independent reset, project and Quick Workspace reopen, shared storage after removing the source, and native Grid and List scrolling.
+- In a 10,000-asset workspace, duplication and subsequent selection changes completed synchronously in the workflow test. The existing Grid and List selection tests also passed.
+- SVGO 4.1.0 matched across the 12 engine parity cases and rejected invalid input.
+
+## Distil 0.5.0
+
+- All 56 Swift tests passed on the Apple Silicon development Mac. The added cases cover per-file aspect ratio locks, fractional sizes, alignment and placement, independent resets, clipping and padding, bulk Undo and Redo, legacy project manifests, Quick Workspace and project reopen, and rendered SVGO export bounds.
+- SVGO 4.1.0 matched across Node.js, the browser bundle and JavaScriptCore on 12 fixture/configuration combinations and rejected invalid input.
+- The Universal personal prerelease uses build 9 and the established prerelease Sparkle feed. Use the release assets and SHA-256 checksums together.
+
 ## Run on the development Mac
 
 - Swift Package Manager compiled the app for a macOS 15 deployment target using the macOS 26.5 SDK. The host was Apple Silicon with macOS 27.0.1 and Command Line Tools.

@@ -3,20 +3,23 @@ import SwiftUI
 
 struct CanvasEditor: View {
     typealias Request = SVGCanvas.Request
-    private enum Special: String, Equatable {
-        case reset = "Reset to starting canvas", imported = "Restore imported canvas"
-        case responsive = "Remove fixed dimensions", centred = "Centre artwork within the current canvas"
+    private struct Operation: Equatable {
+        let value: CanvasSizingOperation
+        let field: CanvasSizingControls.Field?
     }
     private struct AssetInput: Equatable {
         let id: UUID
         let working: Data
         let state: SVGCanvas.State?
+        let artwork: SVGArtwork.Transform?
+        let sizing: SVGArtwork.Sizing?
     }
     private struct Input: Equatable {
         let workspaceID: UUID
         let assets: [AssetInput]
         let draft: CanvasFormValues
-        let special: Special?
+        let advanced: Bool
+        let operations: [Operation]
         let focused: UUID?
         let responsive: Set<UUID>
     }
@@ -25,7 +28,10 @@ struct CanvasEditor: View {
     let assets: [SVGAsset]
     var onApplied: (() -> Void)?
     @State private var draft: CanvasFormValues
-    @State private var special: Special?
+    @State private var savedDraft: CanvasFormValues
+    @State private var advanced: Bool
+    @State private var operations: [Operation] = []
+    @State private var invalid: Set<CanvasSizingControls.Field> = []
     @State private var session = CanvasEditSession()
     @State private var ready: Input?
     @State private var review: [CanvasReview] = []
@@ -33,9 +39,13 @@ struct CanvasEditor: View {
     @State private var issue: String?
     @State private var locked = false
     @State private var confirmation = false
+    @State private var scaling = false
+    @State private var scaleBy = "100"
     @State private var screenGuides = true
     @State private var artworkGuides = true
     @State private var centres = false
+    @State private var paddingGuides = false
+    @State private var positionGuides = false
     @State private var compare = true
     @State private var zoom = 1.0
     @State private var pan = CGSize.zero
@@ -49,14 +59,19 @@ struct CanvasEditor: View {
         self.onApplied = onApplied
         let saved = assets.first?.canvasEdit?.request
         let common = assets.allSatisfy { $0.canvasEdit?.request == saved } ? saved : nil
-        _draft = State(initialValue: CanvasFormValues(common ?? model.workspace.canvasDefaults ?? .init()))
+        let initial = CanvasFormValues(common ?? model.workspace.canvasDefaults ?? .init())
+        _draft = State(initialValue: initial)
+        _savedDraft = State(initialValue: initial)
+        _advanced = State(initialValue: common == nil && model.workspace.canvasDefaults != nil &&
+                          assets.allSatisfy { $0.canvasEdit == nil })
     }
 
     private var target: UUID? { focused ?? assets.first?.id }
     private var active: CanvasReview? { review.first { $0.id == target } }
     private var input: Input {
-        Input(workspaceID: model.workspace.id, assets: assets.map { .init(id: $0.id, working: $0.working, state: $0.canvasEdit) },
-              draft: draft, special: special, focused: target,
+        Input(workspaceID: model.workspace.id, assets: assets.map {
+            .init(id: $0.id, working: $0.working, state: $0.canvasEdit, artwork: $0.artworkEdit, sizing: $0.sizing)
+        }, draft: draft, advanced: advanced, operations: operations, focused: target,
               responsive: Set(assets.filter { $0.configuration(in: model.workspace).plugins["removeDimensions"] != nil }.map(\.id)))
     }
     private var exact: Bool { draft.request.mode == .custom || draft.request.mode == .crop || draft.request.sizing == .common }
@@ -75,12 +90,24 @@ struct CanvasEditor: View {
             footer
         }
         .task(id: input) { await prepare(input) }
-        .onChange(of: draft) { special = nil }
+        .onChange(of: draft) { if draft != savedDraft { advanced = true } }
+        .onChange(of: assets.map(\.canvasEdit)) {
+            if !advanced && operations.isEmpty { refreshAdvancedDraft() }
+        }
         .onDisappear { session.close() }
-        .confirmationDialog("Apply the proposed canvas?", isPresented: $confirmation) {
-            Button("Apply Canvas", role: .destructive) { apply() }
+        .confirmationDialog("Apply edits with warnings?", isPresented: $confirmation) {
+            Button("Apply Edits") { apply() }
         } message: {
-            Text("The new viewport can clip artwork or change viewport-relative geometry. The SVG elements and imported original are preserved.")
+            Text(confirmationMessage)
+        }
+        .alert("Scale Artwork by Percentage", isPresented: $scaling) {
+            TextField("Percentage", text: $scaleBy)
+            Button("Cancel", role: .cancel) {}
+            Button("Preview") {
+                if let value = positivePercentage { stage(.scaleBy(value)) }
+            }.disabled(positivePercentage == nil)
+        } message: {
+            Text("Scale each SVG from its current artwork size. Enter 100 to keep the current size.")
         }
         .alert(presetID == nil ? "Save Canvas Preset" : "Rename Canvas Preset", isPresented: $naming) {
             TextField("Name", text: $presetName)
@@ -98,11 +125,16 @@ struct CanvasEditor: View {
                 Text("\(assets.count) SVGs").foregroundStyle(.secondary)
             }
             Spacer(minLength: 3)
+            Button("Reset to Original") {
+                model.requestReset(.allEdits, for: assets) { discardPreview() }
+            }.disabled(!model.canReset(.allEdits, in: assets))
             Menu {
                 Toggle("Before and After", isOn: $compare)
                 Toggle("Canvas Guides", isOn: $screenGuides)
                 Toggle("Artwork Bounds", isOn: $artworkGuides)
                 Toggle("Centre Guides", isOn: $centres)
+                Toggle("Transparent Padding", isOn: $paddingGuides)
+                Toggle("Artwork Position and Alignment", isOn: $positionGuides)
             } label: {
                 Label("Guides", systemImage: "viewfinder")
             }.fixedSize()
@@ -117,8 +149,9 @@ struct CanvasEditor: View {
         VStack(spacing: 0) {
             if let active {
                 CanvasComparison(review: active, compare: compare, guides: screenGuides, showsArtwork: artworkGuides,
-                                 centres: centres, zoom: zoom, pan: $pan,
-                                 resize: special == nil && !preparing && exact && (draft.request.mode == .custom || draft.request.mode == .crop)
+                                 centres: centres, showsPadding: paddingGuides, showsPosition: positionGuides,
+                                 zoom: zoom, pan: $pan,
+                                 resize: operations.isEmpty && !preparing && exact && (draft.request.mode == .custom || draft.request.mode == .crop)
                                     ? { edge, offset in resize(edge, by: offset, in: active) } : nil)
                 if assets.count > 1 {
                     Divider()
@@ -143,7 +176,7 @@ struct CanvasEditor: View {
                         HStack(spacing: 8) {
                             Text(row.asset.name).lineLimit(1)
                             Spacer(minLength: 4)
-                            if row.requiresConfirmation {
+                            if !row.warnings.isEmpty {
                                 Image(systemName: "exclamationmark.triangle")
                                     .foregroundStyle(.orange).help(row.warnings.joined(separator: "\n"))
                             }
@@ -163,13 +196,18 @@ struct CanvasEditor: View {
                 presetActions
                 quickActions
                 Divider()
-                canvasSize
+                CanvasSizingControls(review: review, active: active, assets: assets,
+                                     canvasAlignment: draft.request.alignment,
+                                     operation: { stage($0) }, removeLastField: removeLastField, invalid: $invalid)
                 Divider()
-                alignment
-                Divider()
-                paddingControls
-                Divider()
-                dimensions
+                DisclosureGroup("Advanced Canvas") {
+                    VStack(alignment: .leading, spacing: 12) {
+                        canvasSize
+                        alignment
+                        paddingControls
+                        dimensions
+                    }.padding(.top, 7)
+                }.font(.caption)
                 messages
             }.padding(12)
         }.background(.background)
@@ -178,12 +216,12 @@ struct CanvasEditor: View {
     private var presetActions: some View {
         Menu("Canvas Presets") {
             ForEach(SVGCanvas.Preset.builtIn) { preset in
-                Button(preset.name) { draft = CanvasFormValues(preset.request); special = nil }
+                Button(preset.name) { draft = CanvasFormValues(preset.request); advanced = true }
             }
             if !model.preferences.canvasPresets.isEmpty { Divider() }
             ForEach(model.preferences.canvasPresets) { preset in
                 Menu(preset.name) {
-                    Button("Apply") { draft = CanvasFormValues(preset.request); special = nil }
+                    Button("Apply") { draft = CanvasFormValues(preset.request); advanced = true }
                     Button("Rename…") {
                         presetID = preset.id; presetName = preset.name; naming = true
                     }
@@ -202,7 +240,7 @@ struct CanvasEditor: View {
                     }
                 }.disabled((try? draft.validated()) == nil)
                 if let saved = model.workspace.canvasDefaults {
-                    Button("Use Project Default") { draft = CanvasFormValues(saved); special = nil }
+                    Button("Use Project Default") { draft = CanvasFormValues(saved); advanced = true }
                     Button("Clear Project Default") { model.change("Clear Canvas Defaults") { $0.canvasDefaults = nil } }
                 }
             }
@@ -211,27 +249,27 @@ struct CanvasEditor: View {
 
     private var quickActions: some View {
         Menu("Quick Actions") {
-            Button("Make Square") { use(.extend, aspect: .square, reference: .canvas) }
-            Button("Centre Artwork") { special = .centred }
-            Button("Fit to Artwork") { use(.fit, aspect: .natural, reference: .artwork) }
-            Button("Remove Fixed Dimensions") { special = .responsive }
+            Button("Centre Artwork") { stage(.alignment(.centre)) }
+            Button("Fit Artwork to Canvas") { stage(.fitArtwork(cover: false)) }
+            Button("Fill Canvas Proportionally") { stage(.fitArtwork(cover: true)) }
+            Button("Scale Artwork by Percentage…") { scaleBy = "100"; scaling = true }
             Divider()
-            Button("Reset Canvas") { special = .reset }.disabled(assets.allSatisfy { $0.canvasEdit == nil })
-            Button("Restore Imported Canvas") { special = .imported }
+            Button("Fit Canvas to Artwork") { stage(.fitCanvas) }
+            Button("Make Canvas Square") { stage(.square) }
+            Button("Remove Fixed Dimensions") { stage(.responsive) }
+            Divider()
+            Button("Reset Artwork Size") { stage(.resetSize) }
+                .disabled(!assets.contains { $0.artworkEdit?.hasSizeEdit == true } &&
+                          !review.contains { $0.change?.artworkEdit?.hasSizeEdit == true })
+            Button("Reset Artwork Position") { stage(.resetPosition) }
+                .disabled(!assets.contains { $0.artworkEdit?.hasPositionEdit == true } &&
+                          !review.contains { $0.change?.artworkEdit?.hasPositionEdit == true })
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var canvasSize: some View {
         VStack(alignment: .leading, spacing: 7) {
             Text("Canvas Size").font(.headline)
-            let snapshots = review.compactMap(\.current)
-            LabeledContent("Canvas", value: uniform(snapshots.map { $0.attributes.box.map(CanvasComparison.dimensions) ?? "Unknown" }))
-            LabeledContent("ViewBox", value: uniform(snapshots.map { $0.attributes.viewBox ?? "Missing" }))
-            LabeledContent("Artwork", value: active?.artwork.box.map(CanvasComparison.dimensions) ?? "Unavailable")
-            LabeledContent("Aspect Ratio", value: uniform(snapshots.map {
-                $0.attributes.box.map { $0.ratio.formatted(.number.precision(.fractionLength(0...3))) + ":1" } ?? "Unknown"
-            }))
-            LabeledContent("Starting Canvas", value: active?.baseline?.box.map(CanvasComparison.dimensions) ?? "Unknown")
             Picker("Resizing", selection: $draft.request.mode) {
                 ForEach(SVGCanvas.Mode.allCases) { Text($0.rawValue).tag($0) }
             }.onChange(of: draft.request.mode) { seedDimensions() }
@@ -266,24 +304,10 @@ struct CanvasEditor: View {
                 ForEach(SVGCanvas.Reference.allCases) { Text($0.rawValue).tag($0) }
             }.disabled(draft.request.mode == .fit)
             HStack(alignment: .center, spacing: 8) {
-                Grid(horizontalSpacing: 3, verticalSpacing: 3) {
-                    ForEach(0..<3) { row in
-                        GridRow {
-                            ForEach(Array(SVGCanvas.Alignment.allCases.dropFirst(row * 3).prefix(3))) { point in
-                                Button {
-                                    draft.request.alignment = point
-                                    draft[.x] = ""; draft[.y] = ""
-                                } label: {
-                                    Image(systemName: draft.request.alignment == point ? "circle.inset.filled" : "circle")
-                                        .font(.system(size: 9)).frame(width: 19, height: 19)
-                                        .background(.quaternary, in: .rect(cornerRadius: 4))
-                                }
-                                .buttonStyle(.plain).help(point.name).accessibilityLabel(point.name)
-                                .accessibilityAddTraits(draft.request.alignment == point ? .isSelected : [])
-                            }
-                        }
-                    }
-                }
+                AlignmentGrid(selection: draft.request.alignment) { point in
+                    draft.request.alignment = point
+                    draft[.x] = ""; draft[.y] = ""
+                }.accessibilityLabel("Canvas alignment")
                 VStack(spacing: 5) {
                     field("Horizontal offset", .offsetX)
                     field("Vertical offset", .offsetY)
@@ -343,6 +367,13 @@ struct CanvasEditor: View {
     private var messages: some View {
         VStack(alignment: .leading, spacing: 7) {
             if let error = issue ?? active?.error { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
+            if let message = active?.artwork.message, message != active?.error {
+                Label(message, systemImage: "info.circle").foregroundStyle(.secondary)
+            }
+            if !invalid.isEmpty {
+                Label("Enter a finite position or a positive dimension or scale.", systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.orange)
+            }
             if let active, let attributes = active.proposed {
                 ForEach(Array(active.warnings.enumerated()), id: \.offset) { _, text in
                     Label(text, systemImage: "info.circle").foregroundStyle(.secondary)
@@ -362,17 +393,39 @@ struct CanvasEditor: View {
             if failures > 0 {
                 Text("\(failures) \(failures == 1 ? "file needs" : "files need") a different canvas")
                     .foregroundStyle(.orange).lineLimit(1)
-            } else if let special {
-                Text(special.rawValue).foregroundStyle(.secondary)
             }
             Spacer()
+            if !operations.isEmpty || !invalid.isEmpty || advanced {
+                Button("Discard Preview") { discardPreview() }
+            }
             if onApplied != nil { Button("Cancel") { onApplied?() }.keyboardShortcut(.cancelAction) }
-            Button(assets.count > 1 ? "Apply to \(changes.count) Files" : "Apply Canvas") {
-                if review.contains(where: \.requiresConfirmation) { confirmation = true }
+            Button(assets.count > 1 ? "Apply to \(changes.count) Files" : "Apply Edits") {
+                if review.contains(where: \.requiresConfirmation) ||
+                    (changes.count > 1 && (hasStagedReset || hasDistortion)) { confirmation = true }
                 else { apply() }
             }.buttonStyle(.borderedProminent)
-                .disabled(preparing || failures > 0 || changes.isEmpty || issue != nil)
+                .disabled(preparing || failures > 0 || changes.isEmpty || issue != nil || !invalid.isEmpty)
         }.font(.caption).padding(8)
+    }
+
+    private var positivePercentage: Double? {
+        guard let value = Double(scaleBy) ?? (try? Double(scaleBy, format: .number)), value.isFinite, value > 0 else { return nil }
+        return value
+    }
+
+    private var hasStagedReset: Bool {
+        operations.contains { [.resetCanvas, .resetSize, .resetPosition].contains($0.value) }
+    }
+
+    private var hasDistortion: Bool {
+        review.contains { $0.warnings.contains("Independent artwork dimensions change its proportions.") }
+    }
+
+    private var confirmationMessage: String {
+        var messages = review.filter(\.requiresConfirmation).flatMap(\.warnings)
+        if hasDistortion { messages.append("Independent dimensions can distort artwork.") }
+        if hasStagedReset { messages.append("Reset the selected properties on the affected files. You can undo this change.") }
+        return Array(Set(messages)).sorted().joined(separator: "\n")
     }
 
     private func field(_ title: String, _ key: CanvasFormValues.Field, placeholder: String = "") -> some View {
@@ -386,16 +439,9 @@ struct CanvasEditor: View {
     private func prepare(_ snapshot: Input) async {
         do {
             try await Task.sleep(for: .milliseconds(150))
-            let action: CanvasEditAction
-            switch snapshot.special {
-            case .reset: action = .reset
-            case .imported: action = .restoreImported
-            case .responsive: action = .makeResponsive
-            case .centred: action = .centreArtwork
-            case nil: action = .adjust(try snapshot.draft.validated())
-            }
-            let results = try await session.review(action: action, assets: assets, focused: snapshot.focused,
-                                                   responsive: snapshot.responsive)
+            let request = snapshot.advanced ? try snapshot.draft.validated() : nil
+            let results = try await session.review(request: request, operations: snapshot.operations.map(\.value),
+                                                   assets: assets, focused: snapshot.focused, responsive: snapshot.responsive)
             guard !Task.isCancelled else { return }
             issue = nil
             review = results
@@ -413,22 +459,45 @@ struct CanvasEditor: View {
         do {
             try model.applyCanvas(review.compactMap(\.change), workspaceID: input.workspaceID)
             if let onApplied { onApplied() }
-            else if special != nil {
-                let saved = model.workspace.assets.first { $0.id == target }?.canvasEdit?.request
-                draft = CanvasFormValues(saved ?? model.workspace.canvasDefaults ?? .init())
-                special = nil
-            }
+            else { discardPreview() }
         } catch {
             issue = error.localizedDescription
         }
     }
 
-    private func use(_ mode: SVGCanvas.Mode, aspect: SVGCanvas.Aspect, reference: SVGCanvas.Reference) {
-        special = nil
-        draft.request.mode = mode
-        draft.request.aspect = aspect
-        draft.request.reference = reference
-        draft.request.sizing = .individual
+    private func discardPreview() {
+        operations = []
+        invalid = []
+        advanced = false
+        refreshAdvancedDraft()
+    }
+
+    private func refreshAdvancedDraft() {
+        let ids = Set(assets.map(\.id))
+        let requests = model.workspace.assets.filter { ids.contains($0.id) }.map { $0.canvasEdit?.request }
+        let common = requests.first.flatMap { first in requests.allSatisfy { $0 == first } ? first : nil }
+        savedDraft = CanvasFormValues(common ?? model.workspace.canvasDefaults ?? .init())
+        draft = savedDraft
+    }
+
+    private func stage(_ value: CanvasSizingOperation) {
+        let field: CanvasSizingControls.Field?
+        switch value {
+        case .canvasDimension(.width, _, _): field = .canvasWidth
+        case .canvasDimension(.height, _, _): field = .canvasHeight
+        case .artworkDimension(.width, _): field = .artworkWidth
+        case .artworkDimension(.height, _): field = .artworkHeight
+        case .scale: field = .scale
+        case .horizontalPosition: field = .x
+        case .verticalPosition: field = .y
+        default: field = nil
+        }
+        if let field, operations.last?.field == field { operations.removeLast() }
+        operations.append(.init(value: value, field: field))
+    }
+
+    private func removeLastField(_ field: CanvasSizingControls.Field) {
+        if operations.last?.field == field { operations.removeLast() }
     }
 
     private func uniform(_ values: [String]) -> String {

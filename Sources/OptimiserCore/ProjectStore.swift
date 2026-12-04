@@ -4,7 +4,7 @@ import Foundation
 public actor ProjectStore {
     public static let extensionName = "svgproject"
     public static let schemaVersion = 1
-    private static let maximumAssets = 50_000
+    public static let maximumAssets = 50_000
     private static let maximumContentBytes = 1024 * 1024 * 1024
     private static let maximumManifestBytes = 64 * 1024 * 1024
     public nonisolated let directory: URL
@@ -116,6 +116,7 @@ public actor ProjectStore {
         var modifiedAt: Date
         var configuration: Optimisation
         var presetName: String
+        var presetID: UUID?
         var layout: String?
         var exportDirectory: String?
         var exportSuffix: String?
@@ -130,9 +131,12 @@ public actor ProjectStore {
             var edited: String?
             var elementEdits: SVGElementEditing.History?
             var canvasEdit: SVGCanvas.State?
+            var artworkEdit: SVGArtwork.Transform?
+            var sizing: SVGArtwork.Sizing?
             var optimised: String?
             var optimisedWith: Optimisation?
             var engineVersion: String?
+            var optimisationWarnings: [String]?
             var overrides: Overrides
             var sourcePath: String?
             var relativeDirectory: [String]
@@ -190,10 +194,11 @@ public actor ProjectStore {
                 id: asset.id, originalName: asset.originalName, name: asset.name,
                 original: saveBlob(asset.original, hash: asset.fingerprint),
                 edited: asset.edited.map { try saveBlob($0) },
-                elementEdits: asset.elementEdits.editedElements.isEmpty ? nil : asset.elementEdits,
-                canvasEdit: asset.canvasEdit,
+                elementEdits: asset.elementEdits.isEmpty ? nil : asset.elementEdits,
+                canvasEdit: asset.canvasEdit, artworkEdit: asset.artworkEdit, sizing: asset.sizing,
                 optimised: asset.optimised.map { try saveBlob($0.data) },
                 optimisedWith: asset.optimised?.configuration, engineVersion: asset.optimised?.engineVersion,
+                optimisationWarnings: asset.optimised?.warnings,
                 overrides: asset.overrides, sourcePath: portable ? nil : asset.sourcePath,
                 relativeDirectory: asset.relativeDirectory, importedAt: asset.importedAt,
                 modifiedAt: asset.modifiedAt, tags: asset.tags, lastExported: asset.lastExported,
@@ -203,6 +208,7 @@ public actor ProjectStore {
         let manifest = Manifest(id: workspace.id, name: workspace.name, isProject: workspace.isProject,
             notes: workspace.notes, icon: workspace.icon, colour: workspace.colour, createdAt: workspace.createdAt,
             modifiedAt: workspace.modifiedAt, configuration: workspace.configuration, presetName: workspace.presetName,
+            presetID: workspace.presetID,
             layout: workspace.layout, exportDirectory: portable ? nil : workspace.exportDirectory,
             exportSuffix: workspace.exportSuffix, canvasDefaults: workspace.canvasDefaults, assets: records)
         let encoder = JSONEncoder()
@@ -259,6 +265,7 @@ public actor ProjectStore {
 
         var workspace = Workspace(id: record.id, name: record.name, isProject: record.isProject,
                                   preset: .init(name: record.presetName, configuration: record.configuration))
+        workspace.presetID = record.presetID
         workspace.notes = record.notes
         workspace.icon = record.icon
         workspace.colour = record.colour
@@ -278,14 +285,17 @@ public actor ProjectStore {
             let inspection = (try? SVGDocument.inspect(edited ?? original)) ?? .unavailable
             var asset = SVGAsset(id: item.id, name: item.originalName, data: original,
                                  sourcePath: portable ? nil : item.sourcePath, relativeDirectory: item.relativeDirectory,
-                                 importedAt: item.importedAt, inspection: inspection)
+                                 importedAt: item.importedAt, inspection: edited == nil ? inspection : nil)
+            asset.inspection = inspection
             asset.name = item.name
             asset.edited = edited
             asset.elementEdits = item.elementEdits ?? SVGElementEditing.History()
             asset.canvasEdit = item.canvasEdit
+            asset.artworkEdit = item.artworkEdit
+            asset.sizing = item.sizing
             if let hash = item.optimised, let config = item.optimisedWith, let version = item.engineVersion {
                 try config.validate()
-                asset.optimised = .init(data: try loadBlob(hash), configuration: config, engineVersion: version)
+                asset.optimised = .init(data: try loadBlob(hash), configuration: config, engineVersion: version, warnings: item.optimisationWarnings)
             } else if item.optimised != nil || item.optimisedWith != nil || item.engineVersion != nil {
                 throw SVGError.message("An optimised asset is missing its version or settings.")
             }

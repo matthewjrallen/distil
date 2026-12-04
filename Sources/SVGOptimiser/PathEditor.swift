@@ -54,6 +54,8 @@ struct PathEditor: View {
 
     private var toolbar: some View {
         HStack(spacing: 9) {
+            Button("Reset to Original") { model.requestReset(.allEdits, for: [asset]) }
+                .disabled(!model.canReset(.allEdits, in: [asset]))
             Button { showElements.toggle() } label: {
                 Label("Elements", systemImage: "square.3.layers.3d")
             }.help(showElements ? "Hide element hierarchy" : "Show element hierarchy")
@@ -109,6 +111,7 @@ struct PathEditor: View {
                 Text("Children can inherit group paint. Group opacity affects all artwork inside the group.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+            classControls(elements)
             paintControl("Fill", .fill, elements)
             paintControl("Stroke", .stroke, elements)
             numberControl("Stroke width", .strokeWidth, elements)
@@ -130,6 +133,44 @@ struct PathEditor: View {
                 }.fixedSize()
             }.font(.callout)
         }.id(editor.selection)
+    }
+
+    private func classControls(_ elements: [PathElement]) -> some View {
+        let classes = Set(elements.flatMap(\.classes)).sorted()
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("CSS Classes").font(.callout.weight(.medium))
+                Spacer()
+                if !classes.isEmpty {
+                    Button("Remove All") { submit(.removeClasses(editor.selection, names: nil)) }
+                        .controlSize(.small)
+                        .help("Remove class attributes from the selected elements. Styling and scripts may depend on them.")
+                }
+            }
+            if classes.isEmpty {
+                Text("No classes assigned").font(.caption).foregroundStyle(.secondary)
+            } else {
+                ForEach(classes, id: \.self) { name in
+                    let count = elements.count { $0.classes.contains(name) }
+                    HStack {
+                        Text(name).font(.system(.caption, design: .monospaced)).lineLimit(1).help(name)
+                        if elements.count > 1 {
+                            Text(count == elements.count ? "Shared" : "\(count) of \(elements.count)")
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button {
+                            submit(.removeClasses(editor.selection, names: [name]))
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                        }.buttonStyle(.borderless)
+                            .accessibilityLabel("Remove class \(name)")
+                            .help("Remove \(name) from the selected elements that use it.")
+                    }.padding(.horizontal, 6).padding(.vertical, 3)
+                        .background(.quaternary, in: .rect(cornerRadius: 5))
+                }
+            }
+        }
     }
 
     private func paintControl(_ title: String, _ property: Property, _ elements: [PathElement]) -> some View {

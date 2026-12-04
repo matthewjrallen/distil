@@ -216,23 +216,32 @@ struct WorkspaceView: View {
     }
 
     private var assetGrid: some View {
-        ScrollView {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: model.preferences.thumbnailSize), spacing: 14)], spacing: 14) {
-                ForEach(model.visible) { asset in
-                    AssetCard(asset: asset, model: model)
-                        .onTapGesture {
-                            let event = NSApp.currentEvent
-                            let double = event?.type == .leftMouseUp && (event?.clickCount ?? 0) == 2
-                            model.choose(asset, double: double, modifiers: event?.modifierFlags ?? [])
-                            if !double { assetFocus = true }
-                        }
-                        .contextMenu { AssetActions(asset: asset, model: model) }
-                        .onDrag { fileProvider(asset) }
-                        .accessibilityAddTraits(model.selection.contains(asset.id) ? .isSelected : [])
-                        .accessibilityAction { model.choose(asset, modifiers: []); assetFocus = true }
-                        .accessibilityAction(named: Text("Open Detail")) { model.choose(asset, double: true) }
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: model.preferences.thumbnailSize), spacing: 14)], spacing: 14) {
+                    ForEach(model.visible) { asset in
+                        AssetCard(asset: asset, model: model)
+                            .onTapGesture {
+                                let event = NSApp.currentEvent
+                                let double = event?.type == .leftMouseUp && (event?.clickCount ?? 0) == 2
+                                model.choose(asset, double: double, modifiers: event?.modifierFlags ?? [])
+                                if !double { assetFocus = true }
+                            }
+                            .contextMenu { AssetActions(asset: asset, model: model) }
+                            .onDrag { fileProvider(asset) }
+                            .accessibilityAddTraits(model.selection.contains(asset.id) ? .isSelected : [])
+                            .accessibilityAction { model.choose(asset, modifiers: []); assetFocus = true }
+                            .accessibilityAction(named: Text("Open Detail")) { model.choose(asset, double: true) }
+                    }
+                }.padding(20)
+            }
+            .onChange(of: model.revealAssetID, initial: true) { _, id in
+                guard let id else { return }
+                Task { @MainActor in
+                    guard model.revealAssetID == id, model.selection.contains(id) else { return }
+                    proxy.scrollTo(id)
                 }
-            }.padding(20)
+            }
         }
         .focusable().focused($assetFocus)
         .onKeyPress(keys: ["a", "c", "v"]) { press in
@@ -359,11 +368,16 @@ struct WorkspaceView: View {
                         Button(option.rawValue) { model.setPreview(option, selectedOnly: true) }
                     }
                 }
+                Button("Duplicate") { model.duplicateAssets(model.selection) }
+                    .disabled(model.selection.isEmpty || model.transitioning)
                 Button("Copy Optimised SVG") { model.copy() }.disabled(model.focused == nil)
                 Menu("Apply Preset") {
                     ForEach(model.preferences.presets) { preset in Button(preset.name) { model.applyPreset(preset) } }
+                    Divider()
+                    Button("Manage Presets…") { model.presetManager.show() }
                 }
                 Button("Search Assets") { model.searchRequested += 1 }.disabled(model.workspace.assets.isEmpty)
+                Menu("Reset Across Workspace") { SVGResetActions(model: model, assets: model.workspace.assets) }
             } label: { Label("Workspace Actions", systemImage: "ellipsis.circle") }
             Button { model.preferences.inspector.toggle() } label: {
                 Label("Inspector", systemImage: "sidebar.trailing")
